@@ -106,9 +106,10 @@ export async function updateMember(
 }
 
 export async function deleteMember(id: string): Promise<Member> {
+  // Permanently delete the member
   const { data, error } = await client()
     .from("members")
-    .update({ is_active: false })
+    .delete()
     .eq("id", id)
     .select("id, full_name, phone, joined_at, notes, is_active, created_at, updated_at")
     .single();

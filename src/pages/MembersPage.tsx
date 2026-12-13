@@ -176,16 +176,16 @@ export function MembersPage() {
       ) : (
         <ul className="space-y-1.5">
           {filtered.map((member) => (
-            <li key={member.id} style={{ display: "flex", alignItems: "center" }}>
+            <li key={member.id} style={{ display: "flex", alignItems: "center", flexDirection: "row-reverse" }}>
     {member.is_active && member.id !== (profile?.id ?? "") ? (
       <button
         type="button"
-        style={{ marginRight: 8, flexShrink: 0, minWidth: 28, padding: 4 }}
+        style={{ marginLeft: 4, flexShrink: 0, minWidth: 24, padding: 2 }}
         onClick={() => setDeleteTarget(member)}
-        className="shrink-0 rounded-full bg-red-100/20 hover:bg-red-200/30 text-red-600 flex items-center justify-center transition-colors"
+        className="shrink-0 rounded-md bg-red-100/20 hover:bg-red-200/30 text-red-600 flex items-center justify-center"
         title="حذف المشتركة"
       >
-        <Trash2 size={14} aria-hidden />
+        <Trash2 size={12} aria-hidden />
       </button>
     ) : <div style={{ flexShrink: 0, minWidth: 28 }} />}
     <button
