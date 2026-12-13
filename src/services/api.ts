@@ -106,6 +106,13 @@ export async function updateMember(
 }
 
 export async function deleteMember(id: string): Promise<Member> {
+  // First, set member_id to null in contributions to preserve financial records
+  await client()
+    .from("contributions")
+    .update({ member_id: null })
+    .eq("member_id", id)
+    .select()
+  
   // Permanently delete the member
   const { data, error } = await client()
     .from("members")
