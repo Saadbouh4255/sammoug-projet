@@ -177,21 +177,23 @@ export function MembersPage() {
         <ul className="space-y-1.5">
           {filtered.map((member) => (
             <li key={member.id} style={{ display: "flex", alignItems: "center", flexDirection: "row-reverse" }}>
+    {/* Small red trash icon at far left - the only delete element, vertically centered in RTL layout */}
     {member.is_active && member.id !== (profile?.id ?? "") ? (
       <button
         type="button"
-        style={{ marginLeft: 4, flexShrink: 0, minWidth: 24, padding: 2 }}
+        style={{ marginRight: 8, flexShrink: 0 }}
         onClick={() => setDeleteTarget(member)}
         className="shrink-0 rounded-md bg-red-100/20 hover:bg-red-200/30 text-red-600 flex items-center justify-center"
         title="حذف المشتركة"
       >
         <Trash2 size={12} aria-hidden />
       </button>
-    ) : <div style={{ flexShrink: 0, minWidth: 28 }} />}
+    ) : null}
+    {/* Member details card - clickable to view details, visually distinct from delete button */}
     <button
                 type="button"
                 onClick={() => setDetails(member)}
-                className="card-surface flex items-center gap-3 rounded-2xl px-3.5 py-3 text-start transition hover:border-forest/20 active:scale-[0.995]"
+                className="flex-1 flex flex-col items-center rounded-2xl px-3.5 py-3 text-start transition hover:border-forest/20 active:scale-[0.995] text-dark"
               >
                 <Avatar name={member.full_name} muted={!member.is_active} />
                 <span className="min-w-0 flex-1">
