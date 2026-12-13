@@ -86,6 +86,6 @@ export function buildReportCsv({ settings, dashboard, kind }: ReportInput): CsvC
 export function reportFilename(settings: FundSettings, dashboard: DashboardData, kind: ReportKind): string {
   const year = settings.active_financial_year;
   return kind === "monthly"
-    ? `sandouq-report-${year}-${String(dashboard.month).padStart(2, "0")}.csv`
-    : `sandouq-report-${year}-annual.csv`;
+    ? `CaisseSammouga-report-${year}-${String(dashboard.month).padStart(2, "0")}.csv`
+    : `CaisseSammouga-report-${year}-annual.csv`;
 }

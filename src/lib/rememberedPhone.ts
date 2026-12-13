@@ -1,4 +1,4 @@
-const STORAGE_KEY = "sandouq-takaful-remembered-phone";
+const STORAGE_KEY = "caisse-sammouga-remembered-phone";
 
 /** Only the login identifier is stored. The PIN is never persisted anywhere. */
 export function getRememberedPhone(): string | null {

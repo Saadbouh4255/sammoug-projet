@@ -68,10 +68,10 @@ export function LoginPage() {
           <BrandMark tone="light" size="lg" subtitle />
           <div className="mt-8">
             <p className="text-[11px] font-bold tracking-wide text-gold">بسم الله الرحمن الرحيم</p>
-            <h1 className="mt-2 text-[27px] font-extrabold leading-10 tracking-tight">
+            <h1 className="mt-2 text-[27px] font-extrabold leading-10 tracking-together">
               معاً، نرعى
               <br />
-              صندوق التكافل
+              Caisse Sammouga
             </h1>
             <p className="mt-2 max-w-xs text-[12.5px] leading-6 text-white/65">
               مساحة آمنة لإدارة مساهمات الصندوق الخيري ومصروفاته، بشفافية ووضوح.

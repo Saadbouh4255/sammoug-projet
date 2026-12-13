@@ -15,9 +15,10 @@ interface MemberFormSheetProps {
   onClose: () => void;
   onSaved: () => void;
   member?: MemberOverview | null;
+  existingMembers?: MemberOverview[];
 }
 
-export function MemberFormSheet({ open, onClose, onSaved, member }: MemberFormSheetProps) {
+export function MemberFormSheet({ open, onClose, onSaved, member, existingMembers }: MemberFormSheetProps) {
   const toast = useToast();
   const baseId = useId();
   const editing = Boolean(member);
@@ -44,7 +45,7 @@ export function MemberFormSheet({ open, onClose, onSaved, member }: MemberFormSh
     setError(null);
     const name = fullName.trim();
     if (name.length < 2) {
-      setError("يرجى إدخال اسم المشتركة (حرفان على الأقل).");
+      setError("يرجى إدخال اسم المشتركة (حرفين على الأقل).");
       return;
     }
     if (name.length > 80) {
@@ -52,6 +53,16 @@ export function MemberFormSheet({ open, onClose, onSaved, member }: MemberFormSh
       return;
     }
     const cleanPhone = normalizePhone(phone);
+    // Check for duplicate phone numbers (excluding current member if editing)
+    const membersList = existingMembers ?? [];
+    const memberToExclude = member?.id;
+    const phoneExists = membersList.some(
+      (m: MemberOverview) => m.id !== memberToExclude && (m.phone ?? "").replace(/[^\d]/g, "") === cleanPhone
+    );
+    if (phoneExists) {
+      setError("رقم الهاتف مسجلalready.");
+      return;
+    }
     if (phone.trim() && !isPhoneValid(cleanPhone)) {
       setError("رقم الهاتف غير صالح. أدخلي من 8 إلى 15 رقماً.");
       return;

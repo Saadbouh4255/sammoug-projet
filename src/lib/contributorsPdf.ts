@@ -236,7 +236,7 @@ function drawFooter(doc: any, shape: Shaper, pageNumber: number) {
   doc.setFont(FONT_FAMILY, "normal");
   doc.setFontSize(8);
   setText(doc, COLORS.muted);
-  doc.text(shape("صندوق التكافل • كشف المشتركات المساهمات"), PAGE_WIDTH - MARGIN, FOOTER_Y, {
+  doc.text(shape("CaisseSammouga • كشف المشتركات المساهمات"), PAGE_WIDTH - MARGIN, FOOTER_Y, {
     align: "right",
   });
   doc.text(shape(`صفحة ${pageNumber}`), MARGIN, FOOTER_Y, { align: "left" });

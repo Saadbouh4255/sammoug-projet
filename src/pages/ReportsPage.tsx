@@ -115,7 +115,7 @@ export function ReportsPage() {
                 </p>
               </div>
               <div className="text-end text-[10.5px] leading-5 text-muted">
-                <p>صندوق التكافل</p>
+                <p>Caisse Sammouga</p>
                 <p>{formatDateTime(new Date().toISOString())}</p>
               </div>
             </header>

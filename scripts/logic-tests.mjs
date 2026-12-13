@@ -167,7 +167,7 @@ check("sorts contributors by full name", () => {
   assert.equal(contributorSummary.rows[1].fullName, "مريم بنت سالم");
 });
 check("builds a stable PDF filename for the selected month", () => {
-  assert.equal(contributors.contributorsPdfFilename(2026, 1), "sandouq-contributors-2026-01.pdf");
+  assert.equal(contributors.contributorsPdfFilename(2026, 1), "CaisseSammouga-contributors-2026-01.pdf");
 });
 
 console.log(`\n${passed} logic checks passed.`);

@@ -12,7 +12,7 @@ export class AppError extends Error {
   }
 }
 
-export const SESSION_EXPIRED_EVENT = "sandouq:session-expired";
+export const SESSION_EXPIRED_EVENT = "caisse-sammouga:session-expired";
 
 const CODE_MESSAGES: Record<string, string> = {
   not_allowed: "ليس لديك صلاحية لهذه العملية.",

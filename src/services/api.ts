@@ -105,6 +105,17 @@ export async function updateMember(
   return data as Member;
 }
 
+export async function deleteMember(id: string): Promise<Member> {
+  const { data, error } = await client()
+    .from("members")
+    .update({ is_active: false })
+    .eq("id", id)
+    .select("id, full_name, phone, joined_at, notes, is_active, created_at, updated_at")
+    .single();
+  if (error) throw toAppError(error);
+  return data as Member;
+}
+
 // ---------------------------------------------------------------------------
 // Contributions
 // ---------------------------------------------------------------------------

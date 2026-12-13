@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, Plus, UserRoundPlus, Users } from "lucide-react";
+import { ChevronLeft, Plus, UserRoundPlus, Users, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { MonthSelector } from "@/components/ui/MonthSelector";
 import { SearchInput } from "@/components/ui/SearchInput";
@@ -14,10 +14,11 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { MemberDetailsSheet } from "@/components/sheets/MemberDetailsSheet";
 import { MemberFormSheet } from "@/components/sheets/MemberFormSheet";
 import { ContributionSheet } from "@/components/sheets/ContributionSheet";
+import { useAuth } from "@/contexts/AuthContext";
 import { useApp } from "@/contexts/AppContext";
 import { useToast } from "@/contexts/ToastContext";
 import { useQuery } from "@/hooks/useQuery";
-import { getMembersOverview, updateMember } from "@/services/api";
+import { getMembersOverview, updateMember, deleteMember } from "@/services/api";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatMoney, monthName } from "@/lib/format";
 import type { MemberOverview } from "@/types";
@@ -26,6 +27,7 @@ type Filter = "all" | "paid" | "unpaid" | "archived";
 
 export function MembersPage() {
   const { year, selectedMonth, setSelectedMonth } = useApp();
+  const { profile } = useAuth();
   const toast = useToast();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -35,6 +37,8 @@ export function MembersPage() {
   const [contributionFor, setContributionFor] = useState<MemberOverview | null>(null);
   const [toggleTarget, setToggleTarget] = useState<MemberOverview | null>(null);
   const [toggleBusy, setToggleBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MemberOverview | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const query = useQuery(
     () => getMembersOverview(year, selectedMonth),
@@ -85,6 +89,25 @@ export function MembersPage() {
       toast.error(errorMessage(error));
     } finally {
       setToggleBusy(false);
+    }
+  };
+
+  const deleteMemberHandler = async () => {
+    if (!deleteTarget || deleteTarget.id === (profile?.id ?? "")) {
+      toast.error("لا يمكن حذف المالك من القائمة.");
+      setDeleteTarget(null);
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      await deleteMember(deleteTarget.id);
+      toast.success(`تم حذف ${deleteTarget.full_name} من المشتركات.`);
+      setDeleteTarget(null);
+      query.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -204,6 +227,17 @@ export function MembersPage() {
                 </span>
                 <ChevronLeft size={16} className="shrink-0 text-muted/60" aria-hidden />
               </button>
+              {member.is_active && member.id !== (profile?.id ?? "") ? (
+                <Button
+                  size="icon"
+                  variant="danger"
+                  onClick={() => setDeleteTarget(member)}
+                  className="shrink-0 hover:text-red-500"
+                  title="حذف المشتركة"
+                >
+                  <Trash2 size={16} aria-hidden />
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -237,6 +271,7 @@ export function MembersPage() {
           setEditing(null);
         }}
         onSaved={refreshAll}
+        existingMembers={members}
       />
 
       <ContributionSheet
@@ -285,6 +320,23 @@ export function MembersPage() {
               المشتركات النشطات.
             </p>
           )
+        }
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={deleteMemberHandler}
+        loading={deleteBusy}
+        title="حذف المشتركة"
+        confirmLabel="حذف"
+        danger={true}
+        description={
+          <p>
+            ستُحذف <span className="font-bold text-ink">{deleteTarget?.full_name}</span>
+            من قائمة المشتركات، ويبقى سجل مساهماتها محفوظاً في التقارير
+            والمصاريف. هذه الإجراء不可撤销 من قائمة المشتركات النشطات.
+          </p>
         }
       />
     </div>

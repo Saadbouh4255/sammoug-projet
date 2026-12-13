@@ -141,7 +141,7 @@ export function MorePage() {
           <div className="min-w-0 flex-1">
             <h2 className="text-[14px] font-extrabold text-ink">عن التطبيق</h2>
             <p className="mt-1 text-[11.5px] leading-6 text-muted">
-              صندوق التكافل — إدارة مساهمات ومصروفات الصندوق الخيري. النسخة{" "}
+              Caisse Sammouga - إدارة مساهمات ومصروفات الصندوق الخيري. النسخة{" "}
               <span dir="ltr">{env.appVersion}</span>.
             </p>
             <p className="mt-2 text-[11px] leading-5 text-muted">

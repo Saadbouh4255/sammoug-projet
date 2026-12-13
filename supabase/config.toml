@@ -6,7 +6,7 @@ project_id = "sandouq-takaful"
 
 [auth]
 enabled = true
-site_url = "http://localhost:5174"
+site_url = "https://sammoug-projet.vercel.app"
 additional_redirect_urls = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
@@ -17,6 +17,8 @@ additional_redirect_urls = [
   "http://localhost:4173",
   "http://127.0.0.1:4173",
   "http://192.168.100.6:4173",
+  "https://sammoug-projet.vercel.app",
+  "https://sammoug-projet.vercel.app/*"
 ]
 # Only the Edge Functions create users (admin API); public signup stays closed.
 enable_signup = false

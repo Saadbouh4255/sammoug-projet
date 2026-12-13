@@ -7,7 +7,7 @@ export const supabase: SupabaseClient | null = hasSupabaseConfig
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
-        storageKey: "sandouq-takaful-auth",
+        storageKey: "caisse-sammouga-auth",
       },
     })
   : null;

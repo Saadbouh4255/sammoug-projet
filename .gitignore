@@ -36,3 +36,5 @@ supabase/.env
 # local secrets
 .secrets.local.env
 secrets.local.env
+.vercel
+.env*

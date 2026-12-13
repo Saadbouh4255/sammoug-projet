@@ -50,5 +50,5 @@ export function summarizeMonthContributors(
 }
 
 export function contributorsPdfFilename(year: number, month: number): string {
-  return `sandouq-contributors-${year}-${String(month).padStart(2, "0")}.pdf`;
+  return `CaisseSammouga-contributors-${year}-${String(month).padStart(2, "0")}.pdf`;
 }

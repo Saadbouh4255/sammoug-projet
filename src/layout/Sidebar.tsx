@@ -50,7 +50,7 @@ export function Sidebar() {
       <div className="mt-4 rounded-2xl bg-sage-soft/50 px-3.5 py-3">
         <p className="text-[10.5px] font-bold text-muted">الصندوق الحالي</p>
         <p className="mt-0.5 truncate text-[13px] font-extrabold text-forest">
-          {settings?.community_name ?? "صندوق التكافل"}
+          {settings?.community_name ?? "Caisse Sammouga"}
         </p>
         <p className="mt-0.5 text-[10.5px] text-muted">السنة المالية {settings?.active_financial_year ?? "—"}</p>
       </div>

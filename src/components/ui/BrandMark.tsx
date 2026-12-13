@@ -49,7 +49,7 @@ export function BrandMark({
               tone === "light" ? "text-white" : "text-ink",
             )}
           >
-            صندوق التكافل
+            Caisse Sammouga
           </span>
           {subtitle ? (
             <span
