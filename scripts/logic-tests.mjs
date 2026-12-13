@@ -1,0 +1,173 @@
+/**
+ * Pure-logic regression tests for the money/date/phone helpers.
+ * The TypeScript sources are bundled on the fly with esbuild, then imported.
+ *
+ *   npm run test:logic
+ */
+import assert from "node:assert/strict";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+
+const outdir = await mkdtemp(path.join(tmpdir(), "sandouq-logic-"));
+
+await build({
+  entryPoints: [
+    "src/lib/format.ts",
+    "src/lib/phone.ts",
+    "src/lib/ids.ts",
+    "src/lib/contributors.ts",
+  ],
+  outdir,
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  target: "node20",
+  logLevel: "silent",
+});
+
+const format = await import(pathToFileURL(path.join(outdir, "format.js")).href);
+const phone = await import(pathToFileURL(path.join(outdir, "phone.js")).href);
+const ids = await import(pathToFileURL(path.join(outdir, "ids.js")).href);
+const contributors = await import(
+  pathToFileURL(path.join(outdir, "contributors.js")).href
+);
+
+let passed = 0;
+function check(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`  ✓ ${name}`);
+  } catch (error) {
+    console.error(`  ✗ ${name}`);
+    throw error;
+  }
+}
+
+console.log("format helpers");
+check("parses a plain amount into minor units", () => {
+  assert.equal(format.parseAmountToMinor("1500"), 150_000);
+});
+check("parses Arabic-Indic and Persian digits", () => {
+  assert.equal(format.parseAmountToMinor("١٥٠٠"), 150_000);
+  assert.equal(format.parseAmountToMinor("۱۵۰۰"), 150_000);
+});
+check("accepts separators and decimals", () => {
+  assert.equal(format.parseAmountToMinor("1,250.5"), 125_050);
+  assert.equal(format.parseAmountToMinor("1٬250٫50"), 125_050);
+});
+check("rejects invalid, zero, negative, and over-precise amounts", () => {
+  assert.equal(format.parseAmountToMinor(""), null);
+  assert.equal(format.parseAmountToMinor("0"), null);
+  assert.equal(format.parseAmountToMinor("-5"), null);
+  assert.equal(format.parseAmountToMinor("12.345"), null);
+  assert.equal(format.parseAmountToMinor("abc"), null);
+  assert.equal(format.parseAmountToMinor("9999999999999"), null);
+});
+check("formats money with the MRU suffix", () => {
+  assert.equal(format.formatMoney(150_000), "1,500 أوقية");
+  assert.equal(format.formatMoney(-150_000), "1,500 أوقية");
+  assert.equal(format.formatMoney(0, { currency: false }), "0");
+  assert.equal(format.formatMoney(125_050, { signed: true }), "+1,250.5 أوقية");
+});
+check("round-trips minor units to input text", () => {
+  assert.equal(format.minorToInput(150_000), "1500");
+  assert.equal(format.minorToInput(125_050), "1250.50");
+});
+check("month names are clamped to the valid range", () => {
+  assert.equal(format.monthName(1), "يناير");
+  assert.equal(format.monthName(12), "ديسمبر");
+  assert.equal(format.monthName(0), "يناير");
+  assert.equal(format.monthName(13), "ديسمبر");
+});
+check("month ranges respect leap years", () => {
+  assert.deepEqual(format.monthRange(2026, 2), { start: "2026-02-01", end: "2026-02-28" });
+  assert.deepEqual(format.monthRange(2024, 2), { start: "2024-02-01", end: "2024-02-29" });
+  assert.deepEqual(format.monthRange(2026, 12), { start: "2026-12-01", end: "2026-12-31" });
+});
+check("formats dates without timezone drift", () => {
+  assert.equal(format.formatDate("2026-01-05"), "5 يناير 2026");
+  assert.equal(format.formatDate("2026-01-05", false), "5 يناير");
+  assert.equal(format.formatDate(""), "—");
+  assert.equal(format.formatDate("not-a-date"), "—");
+});
+check("extracts first names and initials for avatars", () => {
+  assert.equal(format.firstName("فاطمة بنت أحمد"), "فاطمة");
+  assert.equal(format.initials("فاطمة بنت أحمد"), "فب");
+  assert.equal(format.initials("مريم"), "م");
+  assert.equal(format.initials("   "), "؟");
+});
+
+console.log("phone helpers");
+check("normalizes spaces, dashes, and country prefixes", () => {
+  assert.equal(phone.normalizePhone("+222 44-00-00-00"), "22244000000");
+  assert.equal(phone.normalizePhone("0044 7700 900123"), "447700900123");
+  assert.equal(phone.normalizePhone("٤٤٠٠٠٠٠٠"), "44000000");
+});
+check("validates phone length bounds", () => {
+  assert.equal(phone.isPhoneValid("44000000"), true);
+  assert.equal(phone.isPhoneValid("1234567"), false);
+  assert.equal(phone.isPhoneValid("1234567890123456"), false);
+});
+check("formats phone numbers in readable pairs", () => {
+  assert.equal(phone.formatPhone("44000000"), "44 00 00 00");
+  assert.equal(phone.formatPhone(""), "");
+});
+check("masks all but the last three digits", () => {
+  assert.equal(phone.maskPhone("44000000"), "••••• 000");
+});
+
+console.log("id helpers");
+check("creates RFC 4122 v4 request ids", () => {
+  const id = ids.newRequestId();
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(ids.newRequestId(), id);
+});
+check("keeps payment dates inside the active financial year", () => {
+  const date = ids.defaultPaymentDate(new Date().getFullYear());
+  assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(ids.defaultPaymentDate(1999), "1999-01-01");
+});
+
+console.log("monthly contributor export helpers");
+const contributorRecords = [
+  {
+    member_id: "member-b",
+    amount_minor: 150_000,
+    member: { full_name: "مريم بنت سالم" },
+  },
+  {
+    member_id: "member-a",
+    amount_minor: 100_000,
+    member: { full_name: "فاطمة بنت أحمد" },
+  },
+  {
+    member_id: "member-b",
+    amount_minor: 50_000,
+    member: { full_name: "مريم بنت سالم" },
+  },
+];
+const contributorSummary = contributors.summarizeMonthContributors(contributorRecords);
+
+check("groups multiple payments into one contributor row", () => {
+  assert.equal(contributorSummary.contributorsCount, 2);
+  assert.equal(contributorSummary.rows.length, 2);
+  const maryam = contributorSummary.rows.find((row) => row.memberId === "member-b");
+  assert.equal(maryam.amountMinor, 200_000);
+  assert.equal(maryam.paymentCount, 2);
+});
+check("totals the full amount collected for the month", () => {
+  assert.equal(contributorSummary.totalMinor, 300_000);
+});
+check("sorts contributors by full name", () => {
+  assert.equal(contributorSummary.rows[0].fullName, "فاطمة بنت أحمد");
+  assert.equal(contributorSummary.rows[1].fullName, "مريم بنت سالم");
+});
+check("builds a stable PDF filename for the selected month", () => {
+  assert.equal(contributors.contributorsPdfFilename(2026, 1), "sandouq-contributors-2026-01.pdf");
+});
+
+console.log(`\n${passed} logic checks passed.`);

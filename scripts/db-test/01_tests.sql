@@ -1,0 +1,358 @@
+-- Local verification of schema, RLS and financial RPCs.
+-- Run with: docker exec -i sandouq-pg psql -v ON_ERROR_STOP=1 -U postgres -d postgres < scripts/db-test/01_tests.sql
+\set ON_ERROR_STOP on
+\pset pager off
+
+-- ---------------------------------------------------------------------------
+-- Fixtures
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, email) values
+  ('11111111-1111-1111-1111-111111111111', 'owner@local.test'),
+  ('22222222-2222-2222-2222-222222222222', 'admin@local.test'),
+  ('33333333-3333-3333-3333-333333333333', 'pending@local.test'),
+  ('44444444-4444-4444-4444-444444444444', 'disabled@local.test');
+
+insert into public.profiles (id, full_name, phone, role, status) values
+  ('11111111-1111-1111-1111-111111111111', 'خديجة بنت أحمد', '22000001', 'owner', 'approved'),
+  ('22222222-2222-2222-2222-222222222222', 'مريم بنت سالم', '22000002', 'admin', 'approved'),
+  ('33333333-3333-3333-3333-333333333333', 'زينب بنت محمد', '22000003', 'admin', 'pending'),
+  ('44444444-4444-4444-4444-444444444444', 'عائشة بنت سيدي', '22000004', 'admin', 'disabled');
+
+\echo '--- anonymous access must be denied ---'
+set role anon;
+do $$
+begin
+  begin
+    perform count(*) from public.fund_settings;
+    raise exception 'FAIL: anon could read fund_settings';
+  exception when insufficient_privilege then
+    raise notice 'PASS: anon blocked from fund_settings';
+  end;
+end $$;
+reset role;
+
+\echo '--- pending admin has no financial access ---'
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+do $$
+declare v_count int;
+begin
+  select count(*) into v_count from public.contributions;
+  if v_count <> 0 then raise exception 'FAIL: pending admin saw contributions'; end if;
+  begin
+    perform public.dashboard_data(extract(year from current_date)::smallint, extract(month from current_date)::smallint);
+    raise exception 'FAIL: pending admin called dashboard_data';
+  exception when others then
+    if sqlerrm not like '%not_allowed%' then raise; end if;
+  end;
+  raise notice 'PASS: pending admin cannot read financial data';
+end $$;
+
+\echo '--- disabled admin has no financial access ---'
+select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', false);
+do $$
+begin
+  begin
+    perform public.dashboard_data(extract(year from current_date)::smallint, extract(month from current_date)::smallint);
+    raise exception 'FAIL: disabled admin called dashboard_data';
+  exception when others then
+    if sqlerrm not like '%not_allowed%' then raise; end if;
+  end;
+  raise notice 'PASS: disabled admin blocked';
+end $$;
+
+\echo '--- admin cannot perform owner-only operations ---'
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+begin
+  begin
+    perform public.manage_admin('33333333-3333-3333-3333-333333333333', 'approve');
+    raise exception 'FAIL: admin approved an account';
+  exception when others then
+    if sqlerrm not like '%not_allowed%' then raise; end if;
+  end;
+  begin
+    perform public.close_financial_year(true, null);
+    raise exception 'FAIL: admin closed the year';
+  exception when others then
+    if sqlerrm not like '%not_allowed%' then raise; end if;
+  end;
+  begin
+    update public.profiles set role = 'owner' where id = auth.uid();
+    raise exception 'FAIL: admin changed own role directly';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    update public.fund_settings set community_name = 'hack';
+    raise exception 'FAIL: admin updated settings directly';
+  exception when insufficient_privilege then
+    null;
+  end;
+  raise notice 'PASS: owner-only operations protected';
+end $$;
+
+\echo '--- owner workflows ---'
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+insert into public.members (full_name, phone, joined_at) values
+  ('فاطمة بنت عبد الله', '22111111', date_trunc('month', current_date)::date),
+  ('مريم بنت الشيخ', '22222222', date_trunc('month', current_date)::date),
+  ('سلمى بنت أحمد', '22333333', date_trunc('month', current_date)::date);
+
+do $$
+declare
+  v_owner uuid := auth.uid();
+  v_m1 uuid;
+  v_m2 uuid;
+  v_m3 uuid;
+  v_id uuid;
+  v_id2 uuid;
+  v_exp uuid;
+  v_dash jsonb;
+  v_org bigint := (select count(*) from public.members);
+begin
+  if v_org <> 3 then raise exception 'FAIL: members not inserted'; end if;
+
+  if (select count(*) from public.members where created_by is distinct from v_owner) > 0 then
+    raise exception 'FAIL: member created_by was not the acting admin';
+  end if;
+
+  select id into v_m1 from public.members where full_name like 'فاطمة%';
+  select id into v_m2 from public.members where full_name like 'مريم%';
+  select id into v_m3 from public.members where full_name like 'سلمى%';
+
+  if (select count(*) from public.membership_events where event_type = 'joined') <> 3 then
+    raise exception 'FAIL: join events missing';
+  end if;
+
+  -- two contributions for the same member in the same month
+  v_id := public.create_contribution(v_m1, 1000000, extract(month from current_date)::smallint, current_date, 'شطر أول', 'aaaaaaaa-0000-0000-0000-000000000001');
+  v_id2 := public.create_contribution(v_m1, 500000, extract(month from current_date)::smallint, current_date, 'شطر ثان', 'aaaaaaaa-0000-0000-0000-000000000002');
+  perform public.create_contribution(v_m2, 2000000, extract(month from current_date)::smallint, current_date, null, 'aaaaaaaa-0000-0000-0000-000000000003');
+
+  -- duplicate submission is idempotent
+  if public.create_contribution(v_m1, 1000000, extract(month from current_date)::smallint, current_date, 'شطر أول', 'aaaaaaaa-0000-0000-0000-000000000001') <> v_id then
+    raise exception 'FAIL: idempotency returned another id';
+  end if;
+  if (select count(*) from public.contributions) <> 3 then
+    raise exception 'FAIL: duplicate contribution was inserted';
+  end if;
+  if (select sum(amount_minor) from public.contributions where member_id = v_m1) <> 1500000 then
+    raise exception 'FAIL: member month sum wrong';
+  end if;
+
+  v_dash := public.dashboard_data(extract(year from current_date)::smallint, extract(month from current_date)::smallint);
+  if (v_dash->>'total_contributions_minor')::bigint <> 3500000 then
+    raise exception 'FAIL: total contributions expected 3500000 got %', v_dash->>'total_contributions_minor';
+  end if;
+  if (v_dash#>>'{monthly,paid_count}')::int <> 2 then
+    raise exception 'FAIL: paid count wrong';
+  end if;
+  if (v_dash#>>'{monthly,unpaid_count}')::int <> 1 then
+    raise exception 'FAIL: unpaid count wrong';
+  end if;
+  if (v_dash#>>'{monthly,eligible_count}')::int <> 3 then
+    raise exception 'FAIL: eligible count wrong';
+  end if;
+  if (v_dash#>>'{monthly,participation_percent}')::int <> 67 then
+    raise exception 'FAIL: participation percent expected 67 got %', v_dash#>>'{monthly,participation_percent}';
+  end if;
+
+  -- expense within balance: 3,500,000 -> 3,000,000 = 500,000
+  v_exp := public.create_expense('مساعدة أسرة محتاجة', 3000000, current_date, 'حالة إنسانية', 'bbbbbbbb-0000-0000-0000-000000000001');
+  v_dash := public.dashboard_data(extract(year from current_date)::smallint, extract(month from current_date)::smallint);
+  if (v_dash->>'available_balance_minor')::bigint <> 500000 then
+    raise exception 'FAIL: available balance expected 500000 got %', v_dash->>'available_balance_minor';
+  end if;
+
+  -- overspending is rejected
+  begin
+    perform public.create_expense('مساعدة كبيرة', 900000, current_date, null, 'bbbbbbbb-0000-0000-0000-000000000002');
+    raise exception 'FAIL: overspending allowed';
+  exception when others then
+    if sqlerrm not like '%insufficient_funds%' then raise; end if;
+  end;
+
+  -- editing an expense re-checks the balance
+  begin
+    perform public.update_expense(v_exp, 'مساعدة كبيرة', 3600000, current_date, null);
+    raise exception 'FAIL: overspending edit allowed';
+  exception when others then
+    if sqlerrm not like '%insufficient_funds%' then raise; end if;
+  end;
+
+  -- correct the expense upward within balance
+  perform public.update_expense(v_exp, 'مساعدة أسرة محتاجة', 3200000, current_date, 'تحديث');
+  if (public.dashboard_data(extract(year from current_date)::smallint, extract(month from current_date)::smallint)->>'available_balance_minor')::bigint <> 300000 then
+    raise exception 'FAIL: balance after expense edit wrong';
+  end if;
+
+  -- correct a contribution
+  perform public.update_contribution(v_id2, 700000, extract(month from current_date)::smallint, current_date, 'تصحيح');
+  if (public.dashboard_data(extract(year from current_date)::smallint, extract(month from current_date)::smallint)->>'total_contributions_minor')::bigint <> 3700000 then
+    raise exception 'FAIL: contribution edit not reflected';
+  end if;
+
+  -- archive a member: records preserved, not counted as unpaid
+  update public.members set is_active = false where id = v_m3;
+  v_dash := public.dashboard_data(extract(year from current_date)::smallint, extract(month from current_date)::smallint);
+  if (v_dash#>>'{monthly,eligible_count}')::int <> 2 then
+    raise exception 'FAIL: archived unpaid member should not be eligible';
+  end if;
+  if (select count(*) from public.membership_events where event_type = 'archived') <> 1 then
+    raise exception 'FAIL: archive event missing';
+  end if;
+  if (select count(*) from public.contributions) <> 3 then
+    raise exception 'FAIL: archiving removed financial records';
+  end if;
+  update public.members set is_active = true where id = v_m3;
+
+  -- member search data is complete
+  if (select count(*) from public.members_overview(extract(year from current_date)::smallint, extract(month from current_date)::smallint)) <> 3 then
+    raise exception 'FAIL: members_overview row count';
+  end if;
+
+  -- approve pending account, then disable it
+  perform public.manage_admin('33333333-3333-3333-3333-333333333333', 'approve');
+  if (select status from public.profiles where id = '33333333-3333-3333-3333-333333333333') <> 'approved' then
+    raise exception 'FAIL: approval did not apply';
+  end if;
+  perform public.manage_admin('33333333-3333-3333-3333-333333333333', 'disable');
+  if (select status from public.profiles where id = '33333333-3333-3333-3333-333333333333') <> 'disabled' then
+    raise exception 'FAIL: disable did not apply';
+  end if;
+
+  -- community name (owner)
+  perform public.update_community_name('صندوق تكافل النساء');
+  if (select community_name from public.fund_settings where id = 1) <> 'صندوق تكافل النساء' then
+    raise exception 'FAIL: settings name update';
+  end if;
+
+  raise notice 'PASS: owner financial workflows';
+end $$;
+
+\echo '--- year close is owner-only and atomic ---'
+do $$
+declare
+  v_before jsonb;
+  v_res jsonb;
+  v_year smallint := (select active_financial_year from public.fund_settings where id = 1);
+  v_balance bigint;
+  v_members int := (select count(*) from public.members);
+  v_profiles int := (select count(*) from public.profiles);
+begin
+  v_before := public.dashboard_data(v_year, extract(month from current_date)::smallint);
+  v_balance := (v_before->>'available_balance_minor')::bigint;
+  if v_balance <> 500000 then raise exception 'FAIL: unexpected pre-close balance %', v_balance; end if;
+
+  begin
+    perform public.close_financial_year(false, null);
+    raise exception 'FAIL: close without handling note allowed';
+  exception when others then
+    if sqlerrm not like '%handling_note_required%' then raise; end if;
+  end;
+
+  v_res := public.close_financial_year(true, 'ترحيل الرصيد المتبقي');
+  if (v_res->>'new_year')::int <> v_year + 1 then raise exception 'FAIL: new year not incremented'; end if;
+  if (v_res->>'carried_balance_minor')::bigint <> 500000 then raise exception 'FAIL: carry amount wrong'; end if;
+  if (select count(*) from public.contributions) <> 0 then raise exception 'FAIL: contributions not cleared'; end if;
+  if (select count(*) from public.expenses) <> 0 then raise exception 'FAIL: expenses not cleared'; end if;
+  if (select count(*) from public.members) <> v_members then raise exception 'FAIL: members were deleted'; end if;
+  if (select count(*) from public.profiles) <> v_profiles then raise exception 'FAIL: admins were deleted'; end if;
+  if (select opening_balance_minor from public.fund_settings where id = 1) <> 500000 then
+    raise exception 'FAIL: opening balance not carried';
+  end if;
+  if (select count(*) from public.audit_logs where action = 'annual_close') <> 1 then
+    raise exception 'FAIL: close audit missing';
+  end if;
+
+  -- new year starts from the opening balance
+  if (select available from (
+        select opening_balance_minor + coalesce((select sum(amount_minor) from public.contributions), 0)
+          - coalesce((select sum(amount_minor) from public.expenses), 0) as available
+        from public.fund_settings where id = 1) s) <> 500000 then
+    raise exception 'FAIL: new-year opening balance wrong';
+  end if;
+
+  raise notice 'PASS: annual close with carry-over';
+end $$;
+
+\echo '--- cross-year records are rejected ---'
+do $$
+declare
+  v_member uuid := (select id from public.members limit 1);
+  v_old_year smallint := (select active_financial_year - 1 from public.fund_settings where id = 1);
+begin
+  begin
+    perform public.create_contribution(v_member, 100000, 1::smallint, current_date, null, gen_random_uuid());
+    -- new year is active, so this succeeds for month 1 of the new year; now force old year via direct update
+    update public.contributions set financial_year = v_old_year where client_request_id is not null;
+    raise exception 'FAIL: contribution year was mutable';
+  exception when others then
+    if sqlerrm not like '%immutable_field%' and sqlerrm not like '%invalid_financial_year%' and sqlerrm not like '%permission denied%' then
+      raise;
+    end if;
+  end;
+  raise notice 'PASS: financial year is immutable';
+end $$;
+
+\echo '--- owner can see audit log; admin cannot ---'
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+begin
+  if (select count(*) from public.audit_logs) <> 0 then
+    raise exception 'FAIL: admin could read audit logs';
+  end if;
+  raise notice 'PASS: admin audit log hidden';
+end $$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+\echo 'ALL SQL TESTS COMPLETED'
+
+\echo '--- private auth RPCs are service-role only ---'
+insert into private.admin_credentials (user_id, pin_hash, pin_salt)
+values ('11111111-1111-1111-1111-111111111111', 'dummy', 'dummy')
+on conflict (user_id) do nothing;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+begin
+  begin
+    perform public.service_get_credentials('22000001');
+    raise exception 'FAIL: authenticated role called a service RPC';
+  exception when insufficient_privilege then
+    null;
+  end;
+  raise notice 'PASS: service RPCs hidden from API roles';
+end $$;
+
+reset role;
+set role service_role;
+select set_config('request.jwt.claim.role', 'service_role', false);
+do $$
+declare
+  v_cred jsonb;
+  v_res jsonb;
+  i int;
+begin
+  v_cred := public.service_get_credentials('22000001');
+  if v_cred is null or (v_cred->>'role') <> 'owner' then
+    raise exception 'FAIL: service credential lookup';
+  end if;
+  for i in 1..5 loop
+    v_res := public.service_consume_attempt('test-lock', 5, 900, 900);
+    if not (v_res->>'allowed')::boolean then
+      raise exception 'FAIL: locked before five attempts';
+    end if;
+  end loop;
+  v_res := public.service_consume_attempt('test-lock', 5, 900, 900);
+  if (v_res->>'allowed')::boolean or (v_res->>'retry_after')::int <= 0 then
+    raise exception 'FAIL: rate limit did not lock';
+  end if;
+  if not public.service_has_owner() then raise exception 'FAIL: owner check'; end if;
+  perform public.service_clear_attempts(array['test-lock']);
+  raise notice 'PASS: service RPCs and rate limiting';
+end $$;
+reset role;

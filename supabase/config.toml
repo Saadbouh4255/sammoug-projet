@@ -1,0 +1,50 @@
+# Supabase CLI configuration.
+# Every Edge Function below verifies the caller itself (PIN + magic link + role),
+# so the platform-level JWT check must stay disabled.
+# Deploy with: supabase functions deploy <name> --no-verify-jwt
+project_id = "sandouq-takaful"
+
+[auth]
+enabled = true
+site_url = "http://localhost:5174"
+additional_redirect_urls = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://192.168.100.6:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5174",
+  "http://192.168.100.6:5174",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
+  "http://192.168.100.6:4173",
+]
+# Only the Edge Functions create users (admin API); public signup stays closed.
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[auth.email]
+# Magic links are generated server-side for existing users, never for signup.
+enabled = true
+enable_confirmations = false
+otp_length = 6
+
+[functions.auth-register]
+verify_jwt = false
+
+[functions.auth-login]
+verify_jwt = false
+
+[functions.auth-start-reset]
+verify_jwt = false
+
+[functions.auth-confirm-reset]
+verify_jwt = false
+
+[functions.auth-confirm-pin]
+verify_jwt = false
+
+[functions.owner-recovery]
+verify_jwt = false
+
+[functions.bootstrap-owner]
+verify_jwt = false

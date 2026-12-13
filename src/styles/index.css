@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Cairo", "Tajawal", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-forest: #28543f;
+  --color-forest-deep: #1e4232;
+  --color-sage: #6d927b;
+  --color-sage-soft: #e8eee9;
+  --color-canvas: #faf8f4;
+  --color-ink: #24352c;
+  --color-muted: #718477;
+  --color-gold: #c5a46d;
+  --color-gold-soft: #f3ead9;
+  --color-success: #39835b;
+  --color-warning: #b77932;
+  --color-danger: #c94f4f;
+  --color-danger-soft: #faecec;
+
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
+
+  --shadow-soft: 0 12px 32px -20px rgba(36, 53, 44, 0.28);
+  --shadow-card: 0 2px 10px -4px rgba(36, 53, 44, 0.08), 0 12px 30px -24px rgba(36, 53, 44, 0.25);
+  --shadow-float: 0 18px 50px -24px rgba(36, 53, 44, 0.45);
+
+  --animate-fade-in: fade-in 0.25s ease-out both;
+  --animate-sheet-in: sheet-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-rise: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(28px); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes rise {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100dvh;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior-y: none;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px; /* prevents iOS zoom on focus */
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-gold-soft);
+    color: var(--color-ink);
+  }
+}
+
+@layer utilities {
+  .amount {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.015em;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .safe-bottom {
+    padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+  }
+
+  .safe-top {
+    padding-top: max(env(safe-area-inset-top), 0.5rem);
+  }
+
+  .sheet-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0px);
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, #f0ece4 25%, #f7f4ee 50%, #f0ece4 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite linear;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card-surface {
+    background: #fff;
+    border: 1px solid rgba(36, 53, 44, 0.06);
+    box-shadow: var(--shadow-card);
+  }
+
+  .paper-pattern {
+    background-image:
+      radial-gradient(circle at 12% 18%, rgba(197, 164, 109, 0.08) 0 1px, transparent 1.5px),
+      radial-gradient(circle at 78% 70%, rgba(40, 84, 63, 0.05) 0 1px, transparent 1.5px);
+    background-size: 46px 46px, 62px 62px;
+  }
+}
+
+/* Print: only the clean report is printed. */
+@media print {
+  body {
+    background: #fff !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible !important;
+  }
+  .print-area {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    padding: 12mm !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  @page {
+    size: A4;
+    margin: 8mm;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

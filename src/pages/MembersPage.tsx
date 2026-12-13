@@ -1,0 +1,292 @@
+import { useMemo, useState } from "react";
+import { ChevronLeft, Plus, UserRoundPlus, Users } from "lucide-react";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { MonthSelector } from "@/components/ui/MonthSelector";
+import { SearchInput } from "@/components/ui/SearchInput";
+import { Segmented } from "@/components/ui/Segmented";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { LoadingBlock } from "@/components/ui/Spinner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { MemberDetailsSheet } from "@/components/sheets/MemberDetailsSheet";
+import { MemberFormSheet } from "@/components/sheets/MemberFormSheet";
+import { ContributionSheet } from "@/components/sheets/ContributionSheet";
+import { useApp } from "@/contexts/AppContext";
+import { useToast } from "@/contexts/ToastContext";
+import { useQuery } from "@/hooks/useQuery";
+import { getMembersOverview, updateMember } from "@/services/api";
+import { errorMessage } from "@/lib/errors";
+import { formatDate, formatMoney, monthName } from "@/lib/format";
+import type { MemberOverview } from "@/types";
+
+type Filter = "all" | "paid" | "unpaid" | "archived";
+
+export function MembersPage() {
+  const { year, selectedMonth, setSelectedMonth } = useApp();
+  const toast = useToast();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [details, setDetails] = useState<MemberOverview | null>(null);
+  const [editing, setEditing] = useState<MemberOverview | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [contributionFor, setContributionFor] = useState<MemberOverview | null>(null);
+  const [toggleTarget, setToggleTarget] = useState<MemberOverview | null>(null);
+  const [toggleBusy, setToggleBusy] = useState(false);
+
+  const query = useQuery(
+    () => getMembersOverview(year, selectedMonth),
+    `members:${year}:${selectedMonth}`,
+  );
+
+  const members = query.data ?? [];
+
+  const counts = useMemo(
+    () => ({
+      all: members.length,
+      paid: members.filter((member) => member.paid_minor > 0).length,
+      unpaid: members.filter((member) => member.is_eligible && member.paid_minor === 0).length,
+      archived: members.filter((member) => !member.is_active).length,
+    }),
+    [members],
+  );
+
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return members.filter((member) => {
+      if (filter === "paid" && member.paid_minor <= 0) return false;
+      if (filter === "unpaid" && !(member.is_eligible && member.paid_minor === 0)) return false;
+      if (filter === "archived" && member.is_active) return false;
+      if (!needle) return true;
+      return (
+        member.full_name.toLowerCase().includes(needle) ||
+        (member.phone ?? "").includes(needle.replace(/\D/g, ""))
+      );
+    });
+  }, [filter, members, search]);
+
+  const refreshAll = () => {
+    query.reload();
+  };
+
+  const toggleActive = async () => {
+    if (!toggleTarget) return;
+    setToggleBusy(true);
+    try {
+      await updateMember(toggleTarget.id, { is_active: !toggleTarget.is_active });
+      toast.success(
+        toggleTarget.is_active ? "تمت أرشفة المشتركة مع الحفاظ على سجلها." : "تمت استعادة المشتركة.",
+      );
+      setToggleTarget(null);
+      query.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setToggleBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="المشتركات"
+        subtitle={`${counts.all} مشتركة مسجّلة في الصندوق.`}
+        action={
+          <Button size="sm" onClick={() => setAdding(true)} className="rounded-full">
+            <Plus size={16} aria-hidden />
+            إضافة
+          </Button>
+        }
+      />
+
+      <MonthSelector year={year} month={selectedMonth} onChange={setSelectedMonth} />
+
+      <SearchInput
+        value={search}
+        onChange={setSearch}
+        placeholder="بحث بالاسم أو رقم الهاتف…"
+        label="بحث في المشتركات"
+      />
+
+      <Segmented
+        label="تصفية المشتركات"
+        value={filter}
+        onChange={(value) => setFilter(value)}
+        options={[
+          { value: "all", label: "الكل", count: counts.all },
+          { value: "paid", label: "مساهِمات", count: counts.paid },
+          { value: "unpaid", label: "غير مسددات", count: counts.unpaid },
+          { value: "archived", label: "مؤرشفات", count: counts.archived },
+        ]}
+      />
+
+      {query.error && !query.data ? (
+        <ErrorState message={query.error} onRetry={query.reload} />
+      ) : query.loading && !query.data ? (
+        <LoadingBlock rows={5} />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title={
+            search
+              ? "لا توجد نتائج مطابقة"
+              : filter === "unpaid"
+                ? `لا توجد غير مسددات في ${monthName(selectedMonth)}`
+                : filter === "archived"
+                  ? "لا توجد مشتركات مؤرشفات"
+                  : "لا توجد مشتركات بعد"
+          }
+          description={
+            search
+              ? "جرّبي اسماً آخر أو جزءاً من رقم الهاتف."
+              : "أضيفي مشتركة جديدة لتبدأ متابعة مساهماتها."
+          }
+          icon={<Users size={23} />}
+          action={
+            <Button size="sm" onClick={() => setAdding(true)}>
+              <UserRoundPlus size={16} aria-hidden />
+              إضافة مشتركة
+            </Button>
+          }
+        />
+      ) : (
+        <ul className="space-y-1.5">
+          {filtered.map((member) => (
+            <li key={member.id}>
+              <button
+                type="button"
+                onClick={() => setDetails(member)}
+                className="card-surface flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-start transition hover:border-forest/20 active:scale-[0.995]"
+              >
+                <Avatar name={member.full_name} muted={!member.is_active} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-[13.5px] font-extrabold text-ink">
+                      {member.full_name}
+                    </span>
+                    {!member.is_active ? (
+                      <Badge tone="muted" className="shrink-0">
+                        مؤرشفة
+                      </Badge>
+                    ) : null}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-muted">
+                    <span>انضمت {formatDate(member.joined_at)}</span>
+                    {member.payment_count > 1 ? (
+                      <>
+                        <span aria-hidden>•</span>
+                        <span>{member.payment_count} دفعات</span>
+                      </>
+                    ) : null}
+                  </span>
+                </span>
+                <span className="shrink-0 text-end">
+                  {member.paid_minor > 0 ? (
+                    <>
+                      <span className="amount block text-[13px] font-extrabold text-[#2f6f4b]">
+                        {formatMoney(member.paid_minor, { currency: false })}
+                      </span>
+                      <span className="mt-0.5 block text-[10px] font-semibold text-muted">
+                        مساهمة {monthName(selectedMonth)}
+                      </span>
+                    </>
+                  ) : member.is_eligible ? (
+                    <>
+                      <span className="amount block text-[13px] font-extrabold text-[#a53d3d]">—</span>
+                      <span className="mt-0.5 block text-[10px] font-semibold text-[#a53d3d]/80">
+                        غير مسددة
+                      </span>
+                    </>
+                  ) : (
+                    <span className="block text-[10px] font-semibold text-muted">غير مؤهلة</span>
+                  )}
+                </span>
+                <ChevronLeft size={16} className="shrink-0 text-muted/60" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <MemberDetailsSheet
+        open={Boolean(details)}
+        member={details}
+        year={year}
+        month={selectedMonth}
+        onClose={() => setDetails(null)}
+        onEdit={(member) => {
+          setDetails(null);
+          setEditing(member);
+        }}
+        onAddContribution={(member) => {
+          setDetails(null);
+          setContributionFor(member);
+        }}
+        onToggleActive={(member) => {
+          setDetails(null);
+          setToggleTarget(member);
+        }}
+      />
+
+      <MemberFormSheet
+        open={adding || Boolean(editing)}
+        member={editing}
+        onClose={() => {
+          setAdding(false);
+          setEditing(null);
+        }}
+        onSaved={refreshAll}
+      />
+
+      <ContributionSheet
+        open={Boolean(contributionFor)}
+        onClose={() => setContributionFor(null)}
+        onSaved={refreshAll}
+        year={year}
+        month={selectedMonth}
+        members={members.map((member) => ({
+          id: member.id,
+          full_name: member.full_name,
+          phone: member.phone,
+          joined_at: member.joined_at,
+          is_active: member.is_active,
+        }))}
+        presetMember={
+          contributionFor
+            ? {
+                id: contributionFor.id,
+                full_name: contributionFor.full_name,
+                phone: contributionFor.phone,
+                joined_at: contributionFor.joined_at,
+                is_active: contributionFor.is_active,
+              }
+            : null
+        }
+      />
+
+      <ConfirmDialog
+        open={Boolean(toggleTarget)}
+        onClose={() => setToggleTarget(null)}
+        onConfirm={toggleActive}
+        loading={toggleBusy}
+        title={toggleTarget?.is_active ? "أرشفة المشتركة" : "استعادة المشتركة"}
+        confirmLabel={toggleTarget?.is_active ? "أرشفة" : "استعادة"}
+        danger={Boolean(toggleTarget?.is_active)}
+        description={
+          toggleTarget?.is_active ? (
+            <p>
+              ستُخفى <span className="font-bold text-ink">{toggleTarget.full_name}</span> من قائمة
+              النشطات، لكن سجل مساهماتها يبقى محفوظاً ويمكن استعادتها في أي وقت.
+            </p>
+          ) : (
+            <p>
+              ستعود <span className="font-bold text-ink">{toggleTarget?.full_name}</span> إلى قائمة
+              المشتركات النشطات.
+            </p>
+          )
+        }
+      />
+    </div>
+  );
+}
