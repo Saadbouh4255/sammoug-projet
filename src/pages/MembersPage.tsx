@@ -178,20 +178,20 @@ export function MembersPage() {
           {filtered.map((member) => (
             <li key={member.id} style={{ display: "flex", alignItems: "center" }}>
     {member.is_active && member.id !== (profile?.id ?? "") ? (
+      <button
+        type="button"
+        style={{ marginRight: 8, flexShrink: 0, minWidth: 28, padding: 4 }}
+        onClick={() => setDeleteTarget(member)}
+        className="shrink-0 rounded-full bg-red-100/20 hover:bg-red-200/30 text-red-600 flex items-center justify-center transition-colors"
+        title="حذف المشتركة"
+      >
+        <Trash2 size={14} aria-hidden />
+      </button>
+    ) : <div style={{ flexShrink: 0, minWidth: 28 }} />}
     <button
-      type="button"
-      style={{ marginRight: 12 }}
-      onClick={() => setDeleteTarget(member)}
-      className="shrink-0 text-red-600 hover:text-red-800"
-      title="حذف المشتركة"
-    >
-      <Trash2 size={16} aria-hidden />
-    </button>
-  ) : null}
-              <button
                 type="button"
                 onClick={() => setDetails(member)}
-                className="card-surface flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-start transition hover:border-forest/20 active:scale-[0.995]"
+                className="card-surface flex items-center gap-3 rounded-2xl px-3.5 py-3 text-start transition hover:border-forest/20 active:scale-[0.995]"
               >
                 <Avatar name={member.full_name} muted={!member.is_active} />
                 <span className="min-w-0 flex-1">
