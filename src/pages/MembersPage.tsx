@@ -21,6 +21,7 @@ import { useQuery } from "@/hooks/useQuery";
 import { getMembersOverview, updateMember, deleteMember } from "@/services/api";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatMoney, monthName } from "@/lib/format";
+import { matchesMemberSearch } from "@/lib/search";
 import type { MemberOverview } from "@/types";
 
 type Filter = "all" | "paid" | "unpaid" | "archived";
@@ -58,16 +59,12 @@ export function MembersPage() {
   );
 
   const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
     return members.filter((member) => {
       if (filter === "paid" && member.paid_minor <= 0) return false;
       if (filter === "unpaid" && !(member.is_eligible && member.paid_minor === 0)) return false;
       if (filter === "archived" && member.is_active) return false;
-      if (!needle) return true;
-      return (
-        member.full_name.toLowerCase().includes(needle) ||
-        (member.phone ?? "").includes(needle.replace(/\D/g, ""))
-      );
+      if (!search.trim()) return true;
+      return matchesMemberSearch(search, member.full_name, member.phone);
     });
   }, [filter, members, search]);
 

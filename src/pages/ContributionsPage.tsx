@@ -24,6 +24,7 @@ import {
 } from "@/services/api";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatMoney, monthName } from "@/lib/format";
+import { matchesMemberSearch, normalizeSearchText } from "@/lib/search";
 import { downloadBlob } from "@/lib/download";
 import {
   buildContributorsPdf,
@@ -81,24 +82,20 @@ export function ContributionsPage() {
     [overview],
   );
 
-  const needle = search.trim().toLowerCase();
+  const needle = normalizeSearchText(search);
   const paidFiltered = useMemo(() => {
     if (!needle) return records;
     return records.filter(
       (record) =>
-        (record.member?.full_name ?? "").toLowerCase().includes(needle) ||
-        (record.notes ?? "").toLowerCase().includes(needle),
+        matchesMemberSearch(search, record.member?.full_name ?? "", null) ||
+        normalizeSearchText(record.notes ?? "").includes(needle),
     );
-  }, [needle, records]);
+  }, [needle, records, search]);
 
   const unpaidFiltered = useMemo(() => {
     if (!needle) return unpaid;
-    return unpaid.filter(
-      (member) =>
-        member.full_name.toLowerCase().includes(needle) ||
-        (member.phone ?? "").includes(needle.replace(/\D/g, "")),
-    );
-  }, [needle, unpaid]);
+    return unpaid.filter((member) => matchesMemberSearch(search, member.full_name, member.phone));
+  }, [needle, unpaid, search]);
 
   const monthTotal = useMemo(
     () => records.reduce((sum, record) => sum + record.amount_minor, 0),

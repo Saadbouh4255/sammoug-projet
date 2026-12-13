@@ -19,6 +19,7 @@ await build({
     "src/lib/phone.ts",
     "src/lib/ids.ts",
     "src/lib/contributors.ts",
+    "src/lib/search.ts",
   ],
   outdir,
   bundle: true,
@@ -34,6 +35,7 @@ const ids = await import(pathToFileURL(path.join(outdir, "ids.js")).href);
 const contributors = await import(
   pathToFileURL(path.join(outdir, "contributors.js")).href
 );
+const search = await import(pathToFileURL(path.join(outdir, "search.js")).href);
 
 let passed = 0;
 function check(name, fn) {
@@ -168,6 +170,42 @@ check("sorts contributors by full name", () => {
 });
 check("builds a stable PDF filename for the selected month", () => {
   assert.equal(contributors.contributorsPdfFilename(2026, 1), "CaisseSammouga-contributors-2026-01.pdf");
+});
+
+console.log("member search helpers");
+check("matches a full Arabic name", () => {
+  assert.equal(search.matchesMemberSearch("فاطمة بنت أحمد", "فاطمة بنت أحمد", "22000001"), true);
+});
+check("matches a partial Arabic name", () => {
+  assert.equal(search.matchesMemberSearch("فاطمة", "فاطمة بنت أحمد", null), true);
+  assert.equal(search.matchesMemberSearch("بنت أحم", "فاطمة بنت أحمد", null), true);
+});
+check("unifies Arabic hamza and taa marbuta forms", () => {
+  assert.equal(search.matchesMemberSearch("احمد", "أحمد بن سالم", null), true);
+  assert.equal(search.matchesMemberSearch("فاطمه", "فاطمة بنت أحمد", null), true);
+  assert.equal(search.matchesMemberSearch("موسي", "موسى ولد احمد", null), true);
+});
+check("matches French names case-insensitively", () => {
+  assert.equal(search.matchesMemberSearch("reneE dupont", "Renée Dupont", null), true);
+  assert.equal(search.matchesMemberSearch("DUPONT", "Renée Dupont", null), true);
+});
+check("matches French names accent-insensitively", () => {
+  assert.equal(search.matchesMemberSearch("renee", "Renée Dupont", null), true);
+  assert.equal(search.matchesMemberSearch("beatrice", "Béatrice Martin", null), true);
+});
+check("matches name words in any order", () => {
+  assert.equal(search.matchesMemberSearch("dupont renee", "Renée Dupont", null), true);
+});
+check("matches partial phone digits, including Arabic-Indic digits", () => {
+  assert.equal(search.matchesMemberSearch("2200", "فاطمة بنت أحمد", "22000001"), true);
+  assert.equal(search.matchesMemberSearch("٢٢٠٠٠", "فاطمة بنت أحمد", "22000001"), true);
+});
+check("an alphabetic query never matches everyone via an empty phone substring", () => {
+  assert.equal(search.matchesMemberSearch("zzz", "فاطمة بنت أحمد", "22000001"), false);
+  assert.equal(search.matchesMemberSearch("zzz", "فاطمة بنت أحمد", null), false);
+});
+check("empty query matches everyone", () => {
+  assert.equal(search.matchesMemberSearch("  ", "فاطمة بنت أحمد", null), true);
 });
 
 console.log(`\n${passed} logic checks passed.`);

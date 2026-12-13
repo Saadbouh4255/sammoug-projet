@@ -106,22 +106,10 @@ export async function updateMember(
 }
 
 export async function deleteMember(id: string): Promise<Member> {
-  // First, set member_id to null in contributions to preserve financial records
-  await client()
-    .from("contributions")
-    .update({ member_id: null })
-    .eq("member_id", id)
-    .select()
-  
-  // Permanently delete the member
-  const { data, error } = await client()
-    .from("members")
-    .delete()
-    .eq("id", id)
-    .select("id, full_name, phone, joined_at, notes, is_active, created_at, updated_at")
-    .single();
-  if (error) throw toAppError(error);
-  return data as Member;
+  // SECURITY DEFINER RPC: any approved admin may delete; the backend
+  // protects only the original owner and preserves contribution records
+  // (contributions.member_id is set to null by the FK ON DELETE SET NULL).
+  return rpc<Member>("delete_member", { p_member_id: id });
 }
 
 // ---------------------------------------------------------------------------

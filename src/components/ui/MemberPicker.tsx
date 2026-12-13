@@ -6,6 +6,7 @@ import { Badge } from "./Badge";
 import { SearchInput } from "./SearchInput";
 import { EmptyState } from "./EmptyState";
 import { formatDate } from "@/lib/format";
+import { matchesMemberSearch } from "@/lib/search";
 import { cn } from "@/lib/cn";
 import type { MemberBasic } from "@/types";
 
@@ -35,13 +36,8 @@ export function MemberPicker({
   }, [open]);
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return members;
-    return members.filter(
-      (member) =>
-        member.full_name.toLowerCase().includes(needle) ||
-        (member.phone ?? "").includes(needle.replace(/\D/g, "")),
-    );
+    if (!query.trim()) return members;
+    return members.filter((member) => matchesMemberSearch(query, member.full_name, member.phone));
   }, [members, query]);
 
   return (

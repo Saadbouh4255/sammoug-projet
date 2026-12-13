@@ -328,7 +328,70 @@ begin
   raise notice 'PASS: service RPCs hidden from API roles';
 end $$;
 
+\echo '--- permanent member deletion (approved admins, owner protected) ---'
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare
+  v_member uuid;
+  v_contrib uuid;
+  v_year smallint := (select active_financial_year from public.fund_settings where id = 1);
+begin
+  select id into v_member from public.members where full_name like 'سلمى%';
+  if v_member is null then raise exception 'FAIL: fixture member missing'; end if;
+
+  v_contrib := public.create_contribution(
+    v_member, 700000,
+    extract(month from current_date)::smallint, current_date,
+    'before deletion', 'aaaaaaaa-0000-0000-0000-0000000000dd');
+
+  perform public.delete_member(v_member);
+
+  if exists (select 1 from public.members where id = v_member) then
+    raise exception 'FAIL: member was not deleted';
+  end if;
+  if not exists (
+    select 1 from public.contributions
+    where id = v_contrib and member_id is null and financial_year = v_year
+  ) then
+    raise exception 'FAIL: contribution was not preserved with null member_id';
+  end if;
+  raise notice 'PASS: approved admin permanently deletes a member, records preserved';
+end $$;
+
+-- The original owner's member record cannot be deleted by an admin.
+insert into public.members (id, full_name, phone, joined_at)
+values ('11111111-1111-1111-1111-111111111111', 'خديجة بنت أحمد', '22000001', current_date)
+on conflict (id) do nothing;
+do $$
+begin
+  begin
+    perform public.delete_member('11111111-1111-1111-1111-111111111111');
+    raise exception 'FAIL: owner member could be deleted';
+  exception when others then
+    if sqlerrm <> 'cannot_delete_owner' then raise; end if;
+  end;
+  raise notice 'PASS: owner member protected from deletion';
+end $$;
 reset role;
+
+-- A pending (unapproved) admin is denied.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+do $$
+declare v_member uuid;
+begin
+  select id into v_member from public.members limit 1;
+  begin
+    perform public.delete_member(v_member);
+    raise exception 'FAIL: pending admin deleted a member';
+  exception when others then
+    if sqlerrm <> 'not_allowed' then raise; end if;
+  end;
+  raise notice 'PASS: unapproved admin denied deletion';
+end $$;
+reset role;
+
 set role service_role;
 select set_config('request.jwt.claim.role', 'service_role', false);
 do $$
