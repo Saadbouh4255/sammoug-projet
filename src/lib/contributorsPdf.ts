@@ -51,11 +51,6 @@ interface Shaper {
   (value: string): string;
 }
 
-interface BidiEngine {
-  getEmbeddingLevels: (text: string, direction?: "ltr" | "rtl") => unknown;
-  getReorderedString: (text: string, levels: unknown) => string;
-}
-
 function setFill(doc: { setFillColor: (r: number, g: number, b: number) => void }, color: Rgb) {
   doc.setFillColor(color[0], color[1], color[2]);
 }
@@ -80,23 +75,15 @@ async function fontAsBase64(url: string): Promise<string> {
   return btoa(binary);
 }
 
-function containsArabic(value: string): boolean {
-  return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(value);
-}
-
 /**
- * jsPDF draws glyphs left-to-right and does not run the Unicode bidi/shaping
- * algorithm, so Arabic text is converted to presentation forms and then
- * reordered visually before it is written to the page.
+ * Arabic text is passed to jsPDF in logical order. jsPDF v4 already shapes
+ * Arabic (preProcessText -> processArabic) and reorders it with its built-in
+ * Unicode bidi engine (postProcessText). Pre-shaping/reordering externally
+ * (arabic-reshaper + bidi-js) double-processes the text: jsPDF re-shapes the
+ * already-visual string using reversed neighbours, which mirrors every
+ * glyph. Verified visually against rendered PDFs.
  */
-function makeShaper(convertArabic: (value: string) => string, bidi: BidiEngine): Shaper {
-  return (value: string) => {
-    if (!value || !containsArabic(value)) return value;
-    const shaped = convertArabic(value);
-    const levels = bidi.getEmbeddingLevels(shaped, "rtl");
-    return bidi.getReorderedString(shaped, levels);
-  };
-}
+const shape: Shaper = (value: string) => value;
 
 function drawFirstPageHeader(
   doc: any,
@@ -236,7 +223,9 @@ function drawFooter(doc: any, shape: Shaper, pageNumber: number) {
   doc.setFont(FONT_FAMILY, "normal");
   doc.setFontSize(8);
   setText(doc, COLORS.muted);
-  doc.text(shape("CaisseSammouga • كشف المشتركات المساهمات"), PAGE_WIDTH - MARGIN, FOOTER_Y, {
+  // The bundled NotoSansArabic font contains no Latin glyphs, so the Latin
+  // part of this line was never renderable; keep the visible Arabic phrase.
+  doc.text(shape("كشف المشتركات المساهمات"), PAGE_WIDTH - MARGIN, FOOTER_Y, {
     align: "right",
   });
   doc.text(shape(`صفحة ${pageNumber}`), MARGIN, FOOTER_Y, { align: "left" });
@@ -250,32 +239,14 @@ export async function buildContributorsPdf(
     throw new Error("لا توجد مساهمات في الشهر المحدد لتصديرها.");
   }
 
-  const [
-    { jsPDF },
-    autoTableModule,
-    reshaperModule,
-    bidiModule,
-    regularFont,
-    boldFont,
-  ] = await Promise.all([
+  const [{ jsPDF }, autoTableModule, regularFont, boldFont] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
-    import("arabic-reshaper"),
-    import("bidi-js"),
     fontAsBase64(FONT_REGULAR_URL),
     fontAsBase64(FONT_BOLD_URL),
   ]);
 
   const autoTable = (autoTableModule as { default?: unknown }).default ?? autoTableModule;
-  const reshaper = (reshaperModule as { default?: { convertArabic?: unknown } }).default ?? reshaperModule;
-  const bidiFactory = (bidiModule as { default?: unknown }).default ?? bidiModule;
-
-  const convertArabic = (reshaper as { convertArabic?: (value: string) => string }).convertArabic;
-  if (typeof convertArabic !== "function") {
-    throw new Error("تعذر تهيئة معالج النص العربي.");
-  }
-  const bidi = (bidiFactory as () => BidiEngine)();
-  const shape = makeShaper(convertArabic, bidi);
 
   if (typeof autoTable !== "function") {
     throw new Error("تعذر تهيئة مصدّر الجدول.");
@@ -312,6 +283,9 @@ export async function buildContributorsPdf(
     ]),
     foot: [[formatMoney(summary.totalMinor), "الإجمالي", ""]],
     styles: {
+      // autotable defaults to isInputVisual:false, which stops jsPDF's bidi
+      // engine from reordering logical Arabic; true matches doc.text calls.
+      textOptions: { isInputVisual: true },
       font: FONT_FAMILY,
       fontSize: 9.5,
       cellPadding: { top: 2.4, right: 3, bottom: 2.4, left: 3 },
@@ -323,6 +297,7 @@ export async function buildContributorsPdf(
       minCellHeight: 9,
     },
     headStyles: {
+      textOptions: { isInputVisual: true },
       font: FONT_FAMILY,
       fontStyle: "bold",
       fillColor: [...COLORS.sageSoft],
@@ -331,6 +306,7 @@ export async function buildContributorsPdf(
       minCellHeight: 10,
     },
     footStyles: {
+      textOptions: { isInputVisual: true },
       font: FONT_FAMILY,
       fontStyle: "bold",
       fillColor: [...COLORS.goldSoft],
@@ -345,9 +321,6 @@ export async function buildContributorsPdf(
       0: { cellWidth: 48, halign: "left", fontStyle: "bold", textColor: [...COLORS.forest] },
       1: { cellWidth: "auto", halign: "right", fontStyle: "bold" },
       2: { cellWidth: 13, halign: "center", textColor: [...COLORS.muted] },
-    },
-    didParseCell: (data: { cell: { text: string[] } }) => {
-      data.cell.text = data.cell.text.map(shape);
     },
     willDrawPage: (data: { pageNumber: number }) => {
       if (data.pageNumber > 1) drawContinuationHeader(doc, shape, input);
