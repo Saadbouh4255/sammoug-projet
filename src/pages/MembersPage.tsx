@@ -176,47 +176,73 @@ export function MembersPage() {
       ) : (
         <ul className="space-y-1.5">
           {filtered.map((member) => (
-                        <li key={member.id} style={{ display: "flex", alignItems: "center", flexDirection: "row-reverse" }}>
-    {/* Small red trash icon at far left - the only delete element */}
-    {member.is_active && member.id !== (profile?.id ?? "") ? (
-      <button
-        type="button"
-        style={{ marginRight: 8, flexShrink: 0 }}
-        onClick={() => setDeleteTarget(member)}
-        className="shrink-0 rounded-md bg-red-100/20 hover:bg-red-200/30 text-red-600 flex items-center justify-center"
-        title="حذف المشتركة"
-      >
-        <Trash2 size={12} aria-hidden />
-      </button>
-    ) : null}
-    {/* Member info horizontal layout in RTL: contribution info on left, avatar/name on right */}
-    <div style={{ flexShrink: 0, display: "flex", alignItems: "center", flexDirection: "row-reverse" }}>
-      {/* Contribution info on the left side in RTL layout */}
-      <span className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-muted">
-        <span>انضمت {formatDate(member.joined_at)}</span>
-        {member.payment_count > 1 ? (
-          <>
-            <span aria-hidden>•</span>
-            <span>{member.payment_count} دفعات</span>
-          </>
-        ) : null}
-      </span>
-      {/* Avatar and member name on the right side in RTL layout */}
-      <Avatar name={member.full_name} muted={!member.is_active} />
-      <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[13.5px] font-extrabold text-ink">
-            {member.full_name}
-          </span>
-          {!member.is_active ? (
-            <Badge tone="muted" className="shrink-0">
-              مؤرشفة
-            </Badge>
-          ) : null}
-        </span>
-      </span>
-    </div>
-  </li>
+            <li key={member.id} className="w-full">
+              <div className="card-surface flex w-full items-center gap-2 rounded-2xl px-3.5 py-3">
+                <button
+                  type="button"
+                  onClick={() => setDetails(member)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-start transition active:scale-[0.995]"
+                >
+                  <Avatar name={member.full_name} muted={!member.is_active} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-[13.5px] font-extrabold text-ink">
+                        {member.full_name}
+                      </span>
+                      {!member.is_active ? (
+                        <Badge tone="muted" className="shrink-0">
+                          مؤرشفة
+                        </Badge>
+                      ) : null}
+                    </span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-muted">
+                      <span>انضمت {formatDate(member.joined_at)}</span>
+                      {member.payment_count > 1 ? (
+                        <>
+                          <span aria-hidden>•</span>
+                          <span>{member.payment_count} دفعات</span>
+                        </>
+                      ) : null}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-end">
+                    {member.paid_minor > 0 ? (
+                      <>
+                        <span className="amount block text-[13px] font-extrabold text-[#2f6f4b]">
+                          {formatMoney(member.paid_minor, { currency: false })}
+                        </span>
+                        <span className="mt-0.5 block text-[10px] font-semibold text-muted">
+                          مساهمة {monthName(selectedMonth)}
+                        </span>
+                      </>
+                    ) : member.is_eligible ? (
+                      <>
+                        <span className="amount block text-[13px] font-extrabold text-[#a53d3d]">—</span>
+                        <span className="mt-0.5 block text-[10px] font-semibold text-[#a53d3d]/80">
+                          غير مسددة
+                        </span>
+                      </>
+                    ) : (
+                      <span className="block text-[10px] font-semibold text-muted">غير مؤهلة</span>
+                    )}
+                  </span>
+                  <ChevronLeft size={16} className="shrink-0 text-muted/60" aria-hidden />
+                </button>
+                {member.is_active && member.id !== (profile?.id ?? "") ? (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(member)}
+                    className="flex size-7 shrink-0 items-center justify-center rounded-md bg-red-100/20 text-red-600 transition-colors hover:bg-red-200/30"
+                    title="حذف المشتركة"
+                    aria-label={`حذف ${member.full_name}`}
+                  >
+                    <Trash2 size={14} aria-hidden />
+                  </button>
+                ) : (
+                  <span aria-hidden className="size-7 shrink-0" />
+                )}
+              </div>
+            </li>
           ))}
         </ul>
       )}
