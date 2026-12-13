@@ -176,7 +176,18 @@ export function MembersPage() {
       ) : (
         <ul className="space-y-1.5">
           {filtered.map((member) => (
-            <li key={member.id}>
+            <li key={member.id} style={{ display: "flex", alignItems: "center" }}>
+    {member.is_active && member.id !== (profile?.id ?? "") ? (
+    <button
+      type="button"
+      style={{ marginRight: 12 }}
+      onClick={() => setDeleteTarget(member)}
+      className="shrink-0 text-red-600 hover:text-red-800"
+      title="حذف المشتركة"
+    >
+      <Trash2 size={16} aria-hidden />
+    </button>
+  ) : null}
               <button
                 type="button"
                 onClick={() => setDetails(member)}
