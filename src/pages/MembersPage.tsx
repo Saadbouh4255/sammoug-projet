@@ -22,7 +22,7 @@ import { getMembersOverview, updateMember, deleteMember } from "@/services/api";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatMoney, monthName } from "@/lib/format";
 import { matchesMemberSearch } from "@/lib/search";
-import type { MemberOverview } from "@/types";
+import type { ContributionRecord, MemberOverview } from "@/types";
 
 type Filter = "all" | "paid" | "unpaid" | "archived";
 
@@ -36,6 +36,7 @@ export function MembersPage() {
   const [editing, setEditing] = useState<MemberOverview | null>(null);
   const [adding, setAdding] = useState(false);
   const [contributionFor, setContributionFor] = useState<MemberOverview | null>(null);
+  const [editingContribution, setEditingContribution] = useState<ContributionRecord | null>(null);
   const [toggleTarget, setToggleTarget] = useState<MemberOverview | null>(null);
   const [toggleBusy, setToggleBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MemberOverview | null>(null);
@@ -258,6 +259,10 @@ export function MembersPage() {
           setDetails(null);
           setContributionFor(member);
         }}
+        onEditContribution={(record) => {
+          setDetails(null);
+          setEditingContribution(record);
+        }}
         onToggleActive={(member) => {
           setDetails(null);
           setToggleTarget(member);
@@ -276,8 +281,11 @@ export function MembersPage() {
       />
 
       <ContributionSheet
-        open={Boolean(contributionFor)}
-        onClose={() => setContributionFor(null)}
+        open={Boolean(contributionFor) || Boolean(editingContribution)}
+        onClose={() => {
+          setContributionFor(null);
+          setEditingContribution(null);
+        }}
         onSaved={refreshAll}
         year={year}
         month={selectedMonth}
@@ -299,6 +307,8 @@ export function MembersPage() {
               }
             : null
         }
+        record={editingContribution}
+        confirmAmountChange={Boolean(editingContribution)}
       />
 
       <ConfirmDialog

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Trash2, UserRound, Wallet } from "lucide-react";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { MemberPicker } from "@/components/ui/MemberPicker";
 import { useToast } from "@/contexts/ToastContext";
@@ -22,6 +23,8 @@ interface ContributionSheetProps {
   presetMember?: MemberBasic | null;
   record?: ContributionRecord | null;
   onRequestDelete?: (record: ContributionRecord) => void;
+  /** When editing, ask for confirmation before applying an amount change. */
+  confirmAmountChange?: boolean;
 }
 
 export function ContributionSheet({
@@ -35,6 +38,7 @@ export function ContributionSheet({
   presetMember,
   record,
   onRequestDelete,
+  confirmAmountChange = false,
 }: ContributionSheetProps) {
   const toast = useToast();
   const baseId = useId();
@@ -47,6 +51,7 @@ export function ContributionSheet({
   const [notes, setNotes] = useState("");
   const [requestId, setRequestId] = useState(newRequestId());
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +60,7 @@ export function ContributionSheet({
     setError(null);
     setSaving(false);
     setPickerOpen(false);
+    setConfirmOpen(false);
     setRequestId(newRequestId());
     if (record) {
       setMemberId(record.member_id);
@@ -104,6 +110,15 @@ export function ContributionSheet({
       return;
     }
 
+    if (record && confirmAmountChange && amountMinor !== record.amount_minor) {
+      setConfirmOpen(true);
+      return;
+    }
+    await doSubmit();
+  };
+
+  const doSubmit = async () => {
+    if (!amountMinor || !memberId || !paymentDate) return;
     setSaving(true);
     try {
       if (record) {
@@ -259,6 +274,36 @@ export function ContributionSheet({
           ) : null}
         </div>
       </Sheet>
+
+      {record ? (
+        <ConfirmDialog
+          open={confirmOpen}
+          onClose={() => setConfirmOpen(false)}
+          onConfirm={async () => {
+            setConfirmOpen(false);
+            await doSubmit();
+          }}
+          loading={saving}
+          title="تأكيد تعديل مبلغ المساهمة"
+          confirmLabel="حفظ التعديل"
+          description={
+            <div className="space-y-2">
+              <p>
+                سيتم تعديل مساهمة{" "}
+                <span className="font-bold text-ink">{selectedMember?.full_name ?? "المشتركة"}</span>
+              </p>
+              <p>
+                من <span className="amount font-bold text-danger">{formatMoney(record.amount_minor)}</span>{" "}
+                إلى <span className="amount font-bold text-forest">{amountMinor ? formatMoney(amountMinor) : "—"}</span>
+              </p>
+              <p className="text-[12.5px]">
+                سيتم تحديث رصيد الصندوق والمجاميع الشهرية والتقارير تلقائياً، وسيُسجَّل هذا التعديل في سجل
+                التدقيق.
+              </p>
+            </div>
+          }
+        />
+      ) : null}
 
       <MemberPicker
         open={pickerOpen}

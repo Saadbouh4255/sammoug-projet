@@ -19,7 +19,7 @@ import { useQuery } from "@/hooks/useQuery";
 import { listMemberContributions } from "@/services/api";
 import { formatDate, formatMoney, monthName } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
-import type { MemberOverview } from "@/types";
+import type { ContributionRecord, MemberOverview } from "@/types";
 
 interface MemberDetailsSheetProps {
   open: boolean;
@@ -29,6 +29,7 @@ interface MemberDetailsSheetProps {
   month: number;
   onEdit: (member: MemberOverview) => void;
   onAddContribution: (member: MemberOverview) => void;
+  onEditContribution: (record: ContributionRecord) => void;
   onToggleActive: (member: MemberOverview) => void;
 }
 
@@ -40,6 +41,7 @@ export function MemberDetailsSheet({
   month,
   onEdit,
   onAddContribution,
+  onEditContribution,
   onToggleActive,
 }: MemberDetailsSheetProps) {
   return (
@@ -73,7 +75,14 @@ export function MemberDetailsSheet({
         ) : null
       }
     >
-      {member ? <DetailsContent member={member} year={year} month={month} /> : null}
+      {member ? (
+        <DetailsContent
+          member={member}
+          year={year}
+          month={month}
+          onEditContribution={onEditContribution}
+        />
+      ) : null}
     </Sheet>
   );
 }
@@ -82,10 +91,12 @@ function DetailsContent({
   member,
   year,
   month,
+  onEditContribution,
 }: {
   member: MemberOverview;
   year: number;
   month: number;
+  onEditContribution: (record: ContributionRecord) => void;
 }) {
   const query = useQuery(
     () => listMemberContributions(member.id, year),
@@ -215,6 +226,15 @@ function DetailsContent({
                 <span className="amount shrink-0 text-[13px] font-extrabold text-[#2f6f4b]">
                   + {formatMoney(row.amount_minor)}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => onEditContribution(row)}
+                  className="grid size-9 shrink-0 place-items-center rounded-lg bg-sage-soft text-forest transition hover:bg-sage-soft/70 active:scale-95"
+                  title="تعديل المساهمة"
+                  aria-label={`تعديل مساهمة ${monthName(row.contribution_month)} بمبلغ ${formatMoney(row.amount_minor)}`}
+                >
+                  <Pencil size={15} aria-hidden />
+                </button>
               </li>
             ))}
           </ul>

@@ -419,3 +419,82 @@ begin
   raise notice 'PASS: service RPCs and rate limiting';
 end $$;
 reset role;
+
+\echo '--- contribution amount editing (increase/decrease, audit, aggregates) ---'
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare
+  v_member uuid;
+  v_contrib uuid;
+  v_year smallint := (select active_financial_year from public.fund_settings where id = 1);
+  v_month smallint := extract(month from current_date)::smallint;
+  v_before bigint;
+  v_after bigint;
+begin
+  select id into v_member from public.members where full_name like 'فاطمة%' limit 1;
+  if v_member is null then raise exception 'FAIL: fixture member missing'; end if;
+
+  select coalesce(sum(amount_minor), 0) into v_before
+  from public.contributions
+  where member_id = v_member and financial_year = v_year and contribution_month = v_month;
+
+  -- 2,000 MRU entered (200000 minor), then corrected down to 1,000 MRU.
+  v_contrib := public.create_contribution(
+    v_member, 200000, v_month, current_date, 'amount to correct',
+    'aaaaaaaa-0000-0000-0000-0000000000ee');
+  perform public.update_contribution(
+    v_contrib, 100000, v_month, current_date, 'corrected down');
+
+  if (select count(*) from public.contributions where id = v_contrib) <> 1 then
+    raise exception 'FAIL: edit created a duplicate contribution';
+  end if;
+  if (select amount_minor from public.contributions where id = v_contrib) <> 100000 then
+    raise exception 'FAIL: amount was not decreased in place';
+  end if;
+  -- audit_logs are owner-readable only; assert as the owner.
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  if not exists (
+    select 1 from public.audit_logs
+    where entity_type = 'contributions' and entity_id = v_contrib and action = 'update'
+      and administrator_id = '22222222-2222-2222-2222-222222222222'
+      and (previous_values ->> 'amount_minor') = '200000'
+      and (new_values ->> 'amount_minor') = '100000'
+  ) then
+    raise exception 'FAIL: decrease was not audit-logged with old/new amounts';
+  end if;
+
+  select coalesce(sum(amount_minor), 0) into v_after
+  from public.contributions
+  where member_id = v_member and financial_year = v_year and contribution_month = v_month;
+  if v_after <> v_before + 100000 then
+    raise exception 'FAIL: monthly total did not follow the decrease';
+  end if;
+
+  -- Increase it above the original: 3,000 MRU (again as the approved admin).
+  perform set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+  perform public.update_contribution(
+    v_contrib, 300000, v_month, current_date, 'corrected up');
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  if (select amount_minor from public.contributions where id = v_contrib) <> 300000 then
+    raise exception 'FAIL: amount was not increased in place';
+  end if;
+  if not exists (
+    select 1 from public.audit_logs
+    where entity_type = 'contributions' and entity_id = v_contrib and action = 'update'
+      and (previous_values ->> 'amount_minor') = '100000'
+      and (new_values ->> 'amount_minor') = '300000'
+  ) then
+    raise exception 'FAIL: increase was not audit-logged with old/new amounts';
+  end if;
+
+  select coalesce(sum(amount_minor), 0) into v_after
+  from public.contributions
+  where member_id = v_member and financial_year = v_year and contribution_month = v_month;
+  if v_after <> v_before + 300000 then
+    raise exception 'FAIL: monthly total did not follow the increase';
+  end if;
+
+  raise notice 'PASS: contribution edited in place both ways, audit-logged, totals updated';
+end $$;
+reset role;
