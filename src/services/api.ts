@@ -269,7 +269,7 @@ export async function deleteExpense(id: string): Promise<void> {
 export async function listAdmins(): Promise<AdminAccount[]> {
   const { data, error } = await client()
     .from("profiles")
-    .select("id, full_name, phone, role, status, created_at, updated_at")
+    .select("id, full_name, phone, role, status, member_id, created_at, updated_at")
     .order("status", { ascending: true })
     .order("created_at", { ascending: true });
   if (error) throw toAppError(error);

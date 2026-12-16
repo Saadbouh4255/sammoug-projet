@@ -78,6 +78,19 @@ Deno.serve(async (req) => {
       return fail(req, "phone_taken", "رقم الهاتف مسجل بالفعل. جرّبي تسجيل الدخول.", 409);
     }
 
+    // If this phone already belongs to a fund member, link the pending
+    // account to that existing member record (no duplicate will be created
+    // on approval; the member's id, name and history stay untouched). This
+    // grants nothing by itself: the account stays pending until an approved
+    // administrator verifies and approves it.
+    const { data: existingMember, error: memberLookupError } = await admin
+      .from("members")
+      .select("id")
+      .eq("phone", phone)
+      .maybeSingle();
+    if (memberLookupError) throw memberLookupError;
+    const linkedMemberId: string | null = existingMember?.id ?? null;
+
     const pinHash = await hashPin(body.pin as string, pepper);
     const internalEmail = `${crypto.randomUUID()}@members.sandouq.app`;
 
@@ -100,6 +113,7 @@ Deno.serve(async (req) => {
         phone,
         role: "admin",
         status: "pending",
+        ...(linkedMemberId ? { member_id: linkedMemberId } : {}),
       });
       if (profileError) throw profileError;
 
@@ -123,7 +137,7 @@ Deno.serve(async (req) => {
       action: "admin_registered",
       entity_type: "profile",
       entity_id: userId,
-      new_values: { full_name: fullName, phone, status: "pending" },
+      new_values: { full_name: fullName, phone, status: "pending", member_id: linkedMemberId },
     });
     if (auditError) console.error("registration audit failed:", auditError.message);
 

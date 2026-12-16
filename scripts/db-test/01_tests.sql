@@ -652,3 +652,81 @@ begin
   raise notice 'PASS: advance contributions tracked separately, survive closing, never double-counted';
 end $$;
 reset role;
+
+\echo '--- administrator registration linking to existing member ---'
+insert into auth.users (id, email) values
+  ('55555555-5555-5555-5555-555555555555', 'linkme@local.test'),
+  ('66666666-6666-6666-6666-666666666666', 'fresh@local.test'),
+  ('77777777-7777-7777-7777-777777777777', 'dupe@local.test');
+
+-- A pending registration whose phone already belongs to an existing member
+-- (entered under a different name), and one with no existing member.
+insert into public.profiles (id, full_name, phone, role, status)
+values
+  ('55555555-5555-5555-5555-555555555555', 'اسم مختلف كليا', '22111111', 'admin', 'pending'),
+  ('66666666-6666-6666-6666-666666666666', 'مسؤولة جديدة', '22999998', 'admin', 'pending');
+
+do $$
+declare
+  v_member uuid := (select id from public.members where full_name like 'فاطمة%' limit 1);
+  v_count int;
+  v_sum bigint;
+begin
+  if v_member is null then raise exception 'FAIL: fixture member missing'; end if;
+
+  -- Pending accounts have no administrator access.
+  perform set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+  if public.is_approved_admin() then
+    raise exception 'FAIL: pending registration already has admin access';
+  end if;
+
+  select count(*) into v_count from public.members;
+  select coalesce(sum(amount_minor), 0) into v_sum from public.contributions where member_id = v_member;
+
+  -- Owner approves: must link to the existing member, never duplicate it.
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  perform public.manage_admin('55555555-5555-5555-5555-555555555555', 'approve');
+
+  if (select count(*) from public.members) <> v_count then
+    raise exception 'FAIL: approval created a duplicate member for the same phone';
+  end if;
+  if (select member_id from public.profiles where id = '55555555-5555-5555-5555-555555555555') <> v_member then
+    raise exception 'FAIL: approved admin not linked to the existing member record';
+  end if;
+  if (select full_name from public.members where id = v_member) <> 'فاطمة بنت عبد الله'
+     or (select phone from public.members where id = v_member) <> '22111111' then
+    raise exception 'FAIL: existing member identity was overwritten by registration data';
+  end if;
+  if (select coalesce(sum(amount_minor), 0) from public.contributions where member_id = v_member) <> v_sum then
+    raise exception 'FAIL: contribution history changed by linking';
+  end if;
+
+  -- No existing member: approval creates exactly one, linked self-consistently.
+  perform public.manage_admin('66666666-6666-6666-6666-666666666666', 'approve');
+  if (select count(*) from public.members) <> v_count + 1 then
+    raise exception 'FAIL: approval for new phone did not create exactly one member';
+  end if;
+  if (select member_id from public.profiles where id = '66666666-6666-6666-6666-666666666666')
+     <> '66666666-6666-6666-6666-666666666666' then
+    raise exception 'FAIL: new admin member not self-linked';
+  end if;
+
+  raise notice 'PASS: approved admin linked to existing member (history preserved), no duplicates';
+end $$;
+
+-- Duplicate administrator phone registration is rejected by the unique
+-- constraint and never overwrites the existing account.
+do $$
+begin
+  begin
+    insert into public.profiles (id, full_name, phone, role, status)
+    values ('77777777-7777-7777-7777-777777777777', 'نسخة مكررة', '22000002', 'admin', 'pending');
+    raise exception 'FAIL: duplicate admin phone accepted';
+  exception when unique_violation then null;
+  end;
+  if (select count(*) from public.profiles where phone = '22000002') <> 1 then
+    raise exception 'FAIL: duplicate admin registration overwrote the existing account';
+  end if;
+  raise notice 'PASS: duplicate administrator phone rejected without overwrite';
+end $$;
+reset role;

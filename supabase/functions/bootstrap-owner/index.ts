@@ -100,14 +100,34 @@ Deno.serve(async (req) => {
       if (profileError) throw profileError;
 
       // Also register the owner as a fund member so she can contribute.
-      const { error: memberError } = await admin.from("members").insert({
-        id: userId,
-        full_name: fullName,
-        phone,
-        is_active: true,
-      });
-      if (memberError && !memberError.message.includes("members_phone_key")) throw memberError;
-      // Ignore members_phone_key if a member record already exists for this phone.
+      // Link to an existing member with this phone instead of duplicating it.
+      const { data: existingMember } = await admin
+        .from("members")
+        .select("id")
+        .eq("phone", phone)
+        .maybeSingle();
+      if (existingMember) {
+        const { error: linkError } = await admin
+          .from("profiles")
+          .update({ member_id: existingMember.id })
+          .eq("id", userId);
+        if (linkError) throw linkError;
+      } else {
+        const { error: memberError } = await admin.from("members").insert({
+          id: userId,
+          full_name: fullName,
+          phone,
+          is_active: true,
+        });
+        if (memberError && !memberError.message.includes("members_phone_norm_uidx")) throw memberError;
+        if (!memberError) {
+          const { error: linkError } = await admin
+            .from("profiles")
+            .update({ member_id: userId })
+            .eq("id", userId);
+          if (linkError) throw linkError;
+        }
+      }
 
       const { error: credentialsError } = await admin.rpc("service_create_credentials", {
         p_user_id: userId,

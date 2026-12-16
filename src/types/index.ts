@@ -7,6 +7,8 @@ export interface Profile {
   phone: string;
   role: AdminRole;
   status: AccountStatus;
+  /** Linked fund member record (admins who are also members), if any. */
+  member_id?: string | null;
 }
 
 export interface AdminAccount extends Profile {
