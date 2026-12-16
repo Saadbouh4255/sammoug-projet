@@ -172,7 +172,7 @@ export function AnnualCloseSheet({
               {formatMoney(closingBalance)}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/10 pt-3 text-[11px] text-white/70">
-              <span>المساهمات: {formatMoney(dashboard.total_contributions_minor)}</span>
+              <span>المساهمات: {formatMoney(dashboard.total_contributions_minor - advanceMinor)}</span>
               <span>المصروفات: {formatMoney(dashboard.total_expenses_minor)}</span>
             </div>
             {advanceMinor > 0 ? (

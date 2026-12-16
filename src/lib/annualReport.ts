@@ -45,7 +45,10 @@ export interface AnnualFinancialSummary {
 export function buildAnnualFinancialSummary(input: {
   members: MemberBasic[];
   contributions: ContributionRecord[];
-  /** Optional contributions allocated to the next financial year. */
+      /**
+     * Informational subset of `contributions` allocated to the next year.
+     * Already included in totalContributionsMinor — never added again.
+     */
   advanceContributions?: ContributionRecord[];
   expenses: ExpenseRecord[];
   openingBalanceMinor: number;
@@ -142,13 +145,11 @@ export function buildAnnualFinancialSummary(input: {
     totalContributionsMinor,
     advanceContributionsMinor,
     totalExpensesMinor,
-    // Actual cash: opening + this year's contributions + advance payments
-    // received for next year - this year's expenses.
+    // Actual cash: opening + ALL stored contributions (the advance subset is
+  // already inside totalContributionsMinor and must not be added again)
+  // - ALL stored expenses.
     availableBalanceMinor:
-      input.openingBalanceMinor +
-      totalContributionsMinor +
-      advanceContributionsMinor -
-      totalExpensesMinor,
+      input.openingBalanceMinor + totalContributionsMinor - totalExpensesMinor,
     activeMembersCount,
     contributorsCount: contributorIds.size,
     activeContributorsCount: activeContributorIds.size,

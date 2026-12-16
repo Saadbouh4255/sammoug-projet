@@ -275,24 +275,28 @@ check("expense rows are date-sorted with title and notes", () => {
   assert.equal(annual.expenseRows[0].description, "مواد غذائية — سوق");
   assert.equal(annual.expenseRows[1].description, "إيجار");
 });
-check("advance contributions are tracked separately and included only in cash balance", () => {
+check("advance contributions are a subset of the global total, never added twice", () => {
+  const advanceRows = [
+    { id: "adv1", member_id: "a1", amount_minor: 100000, contribution_month: 1, financial_year: 2027, payment_date: "2026-12-01", notes: null, created_by: "o", created_at: "", member: null, creator: null },
+    { id: "adv2", member_id: "a1", amount_minor: 50000, contribution_month: 2, financial_year: 2027, payment_date: "2026-12-01", notes: null, created_by: "o", created_at: "", member: null, creator: null },
+  ];
   const withAdvance = annualReport.buildAnnualFinancialSummary({
     members: annualMembers,
-    contributions: annualContributions,
-    advanceContributions: [
-      { id: "adv1", member_id: "a1", amount_minor: 100000, contribution_month: 1, financial_year: 2027, payment_date: "2026-12-01", notes: null, created_by: "o", created_at: "", member: null, creator: null },
-      { id: "adv2", member_id: "a1", amount_minor: 50000, contribution_month: 2, financial_year: 2027, payment_date: "2026-12-01", notes: null, created_by: "o", created_at: "", member: null, creator: null },
-    ],
+    // Global list already contains the advance rows.
+    contributions: [...annualContributions, ...advanceRows],
+    advanceContributions: advanceRows,
     expenses: annualExpenses,
     openingBalanceMinor: 100000,
   });
-  assert.equal(withAdvance.totalContributionsMinor, 450000);
+  assert.equal(withAdvance.totalContributionsMinor, 600000);
   assert.equal(withAdvance.advanceContributionsMinor, 150000);
-  assert.equal(withAdvance.availableBalanceMinor, 100000 + 450000 + 150000 - 750000);
+  assert.equal(withAdvance.availableBalanceMinor, 100000 + 600000 - 750000);
   assert.equal(
     withAdvance.memberRows.reduce((s, r) => s + r.amountMinor, 0),
-    450000,
+    600000,
   );
+  const fatma = withAdvance.memberRows.find((r) => r.memberId === "a1");
+  assert.equal(fatma.amountMinor, 450000);
 });
 check("monthly summary labels deleted-member history and keeps the total consistent", () => {
   const monthly = contributors.summarizeMonthContributors([

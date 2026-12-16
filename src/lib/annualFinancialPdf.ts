@@ -225,7 +225,7 @@ export async function buildAnnualFinancialPdf(
   doc.setFontSize(8.5);
   setText(doc, COLORS.muted);
   doc.text(
-    `السنة المالية ${year} — من 1 يناير ${year} إلى ${formatDate(input.generatedAt.toISOString())}`,
+    `السنة المالية ${year} — جميع السنوات المسجلة حتى ${formatDate(input.generatedAt.toISOString())}`,
     PAGE_WIDTH - MARGIN,
     60,
     { align: "right" },
@@ -298,7 +298,7 @@ export async function buildAnnualFinancialPdf(
   doc.setFontSize(12);
   setText(doc, COLORS.ink);
   doc.text(
-    `المساهمات السنوية حسب المشتركة ${year}`,
+    "المساهمات التراكمية حسب المشتركة",
     PAGE_WIDTH - MARGIN,
     cardsEndY + 11,
     { align: "right" },
@@ -362,7 +362,7 @@ export async function buildAnnualFinancialPdf(
   doc.setFontSize(12);
   setText(doc, COLORS.ink);
   doc.text(
-    `مصاريف السنة المالية ${year}`,
+    "المصاريف المسجلة",
     PAGE_WIDTH - MARGIN,
     cursorY + 11,
     { align: "right" },

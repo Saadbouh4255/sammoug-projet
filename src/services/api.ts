@@ -379,7 +379,7 @@ export interface AnnualFinancialData {
 
 export async function getAnnualFinancialData(year: number): Promise<AnnualFinancialData> {
   const sb = client();
-  const [settingsRes, membersRes, contributionsRes, advanceRes, expensesRes] = await Promise.all([
+  const [settingsRes, membersRes, contributionsRes, expensesRes] = await Promise.all([
     sb
       .from("fund_settings")
       .select("id, community_name, currency, active_financial_year, opening_balance_minor, updated_at")
@@ -389,22 +389,15 @@ export async function getAnnualFinancialData(year: number): Promise<AnnualFinanc
       .from("members")
       .select("id, full_name, phone, joined_at, is_active")
       .order("full_name", { ascending: true }),
+    // Global report: every contribution/expense currently stored, all years.
     sb
       .from("contributions")
       .select(CONTRIBUTION_SELECT)
-      .eq("financial_year", year)
-      .order("payment_date", { ascending: true })
-      .limit(10000),
-    sb
-      .from("contributions")
-      .select(CONTRIBUTION_SELECT)
-      .eq("financial_year", year + 1)
       .order("payment_date", { ascending: true })
       .limit(10000),
     sb
       .from("expenses")
       .select(EXPENSE_SELECT)
-      .eq("financial_year", year)
       .order("expense_date", { ascending: true })
       .limit(10000),
   ]);
@@ -412,14 +405,15 @@ export async function getAnnualFinancialData(year: number): Promise<AnnualFinanc
   if (settingsRes.error) throw toAppError(settingsRes.error);
   if (membersRes.error) throw toAppError(membersRes.error);
   if (contributionsRes.error) throw toAppError(contributionsRes.error);
-  if (advanceRes.error) throw toAppError(advanceRes.error);
   if (expensesRes.error) throw toAppError(expensesRes.error);
 
+  const allContributions = (contributionsRes.data ?? []) as unknown as ContributionRecord[];
   return {
     settings: settingsRes.data as FundSettings,
     members: (membersRes.data ?? []) as MemberBasic[],
-    contributions: (contributionsRes.data ?? []) as unknown as ContributionRecord[],
-    advanceContributions: (advanceRes.data ?? []) as unknown as ContributionRecord[],
+    contributions: allContributions,
+    // Informational subset (already included in `contributions`).
+    advanceContributions: allContributions.filter((c) => c.financial_year === year + 1),
     expenses: (expensesRes.data ?? []) as unknown as ExpenseRecord[],
   };
 }

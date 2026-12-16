@@ -571,21 +571,29 @@ begin
     raise exception 'FAIL: advance contribution not allocated to next year';
   end if;
 
-  -- Current-year totals exclude the advance; cash balance includes it.
+  -- Global total includes ALL stored contributions (advance included, once);
+  -- the advance figure is an informational subset of it.
   v_dash := public.dashboard_data(v_year, extract(month from current_date)::smallint);
   select coalesce(sum(amount_minor), 0) into v_contrib_year
-  from public.contributions where financial_year = v_year;
+  from public.contributions;
   if (v_dash ->> 'total_contributions_minor')::bigint <> v_contrib_year then
-    raise exception 'FAIL: current-year total inflated by advance payment';
+    raise exception 'FAIL: global total does not include every stored contribution';
   end if;
   if (v_dash ->> 'advance_contributions_minor')::bigint <> 100000 then
-    raise exception 'FAIL: advance amount not reported separately';
+    raise exception 'FAIL: advance subset amount wrong';
+  end if;
+  if (v_dash ->> 'available_balance_minor')::bigint
+     <> v_opening + v_contrib_year
+        - (select coalesce(sum(amount_minor), 0) from public.expenses) then
+    raise exception 'FAIL: available balance is not opening + all contributions - all expenses';
   end if;
   v_cash_before := (v_dash ->> 'available_balance_minor')::bigint;
 
-  -- Next-year view sees the advance as its own January contribution.
+  -- Next-year view: global total/cash are unchanged; the monthly block is
+  -- scoped to the viewed year/month (January of next year = the advance).
   v_dash := public.dashboard_data(v_next, 1::smallint);
-  if (v_dash ->> 'total_contributions_minor')::bigint <> 100000
+  if (v_dash ->> 'total_contributions_minor')::bigint <> v_contrib_year
+     or ((v_dash -> 'monthly') ->> 'contributions_minor')::bigint <> 100000
      or (v_dash ->> 'available_balance_minor')::bigint <> v_cash_before then
     raise exception 'FAIL: next-year view totals/cash inconsistent';
   end if;
