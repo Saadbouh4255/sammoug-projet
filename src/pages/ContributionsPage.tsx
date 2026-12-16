@@ -18,10 +18,13 @@ import { useToast } from "@/contexts/ToastContext";
 import { useQuery } from "@/hooks/useQuery";
 import {
   deleteContribution,
+  getAnnualFinancialData,
   getDashboard,
   getMembersOverview,
   listContributions,
 } from "@/services/api";
+import { buildAnnualFinancialSummary } from "@/lib/annualReport";
+import { buildAnnualFinancialPdf } from "@/lib/annualFinancialPdf";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatMoney, monthName } from "@/lib/format";
 import { matchesMemberSearch, normalizeSearchText } from "@/lib/search";
@@ -45,7 +48,9 @@ export function ContributionsPage() {
   const [preset, setPreset] = useState<MemberBasic | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ContributionRecord | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const [pdfAction, setPdfAction] = useState<"download" | "share" | null>(null);
+  const [pdfAction, setPdfAction] = useState<
+    "download" | "share" | "annual-download" | "annual-share" | null
+  >(null);
   const [canSharePdf] = useState(() => supportsPdfShare());
 
   const listQuery = useQuery(
@@ -186,6 +191,50 @@ export function ContributionsPage() {
     }
   };
 
+  const exportAnnualFinancialPdf = async (mode: "annual-download" | "annual-share") => {
+    setPdfAction(mode);
+    try {
+      // Fresh full-year data, independent of the selected monthly filter.
+      const data = await getAnnualFinancialData(year);
+      const summary = buildAnnualFinancialSummary({
+        members: data.members,
+        contributions: data.contributions,
+        expenses: data.expenses,
+        openingBalanceMinor: data.settings.opening_balance_minor,
+      });
+      const file = await buildAnnualFinancialPdf({
+        communityName: data.settings.community_name,
+        currency: data.settings.currency,
+        year,
+        generatedAt: new Date(),
+        summary,
+      });
+
+      if (mode === "annual-share") {
+        try {
+          const shared = await shareContributorsPdf(
+            file.blob,
+            file.filename,
+            `التقرير المالي الشامل ${year}`,
+          );
+          if (shared) {
+            toast.success("تم فتح خيارات مشاركة التقرير المالي PDF.");
+            return;
+          }
+        } catch (error) {
+          if ((error as { name?: string }).name === "AbortError") return;
+        }
+      }
+
+      downloadBlob(file.filename, file.blob);
+      toast.success("تم تنزيل التقرير المالي الشامل بصيغة PDF.");
+    } catch (error) {
+      toast.error(errorMessage(error, "تعذر إنشاء التقرير المالي الشامل."));
+    } finally {
+      setPdfAction(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -275,8 +324,36 @@ export function ContributionsPage() {
           ) : null}
         </div>
 
+        <div className={`mt-2 grid gap-2 ${canSharePdf ? "grid-cols-2" : "grid-cols-1"}`}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="py-2 leading-5"
+            onClick={() => void exportAnnualFinancialPdf("annual-download")}
+            loading={pdfAction === "annual-download"}
+            disabled={pdfAction !== null}
+          >
+            <Download size={15} aria-hidden />
+            تحميل التقرير المالي الشامل
+          </Button>
+          {canSharePdf ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="py-2 leading-5"
+              onClick={() => void exportAnnualFinancialPdf("annual-share")}
+              loading={pdfAction === "annual-share"}
+              disabled={pdfAction !== null}
+            >
+              <Share2 size={15} aria-hidden />
+              مشاركة التقرير المالي الشامل
+            </Button>
+          ) : null}
+        </div>
+
         <p className="mt-2 text-[10px] leading-5 text-muted">
-          يتضمن الكشف أسماء المشتركات اللواتي دفعن خلال الشهر ومبالغهن الإجمالية فقط.
+          يتضمن الكشف أسماء المشتركات اللواتي دفعن خلال الشهر ومبالغهن الإجمالية فقط. أما التقرير المالي الشامل
+          فيغطي السنة المالية كاملة من بدايتها إلى تاريخ إصداره.
         </p>
       </section>
 

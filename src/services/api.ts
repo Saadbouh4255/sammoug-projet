@@ -348,3 +348,53 @@ export async function buildAnnualBackup(
 export async function getAnnualSnapshot(settings: FundSettings): Promise<DashboardData> {
   return getDashboard(settings.active_financial_year, currentMonth());
 }
+
+// ---------------------------------------------------------------------------
+// Comprehensive annual financial report data (whole active year, unfiltered
+// by the selected month; fetched fresh on export, approved admins only)
+// ---------------------------------------------------------------------------
+export interface AnnualFinancialData {
+  settings: FundSettings;
+  members: MemberBasic[];
+  contributions: ContributionRecord[];
+  expenses: ExpenseRecord[];
+}
+
+export async function getAnnualFinancialData(year: number): Promise<AnnualFinancialData> {
+  const sb = client();
+  const [settingsRes, membersRes, contributionsRes, expensesRes] = await Promise.all([
+    sb
+      .from("fund_settings")
+      .select("id, community_name, currency, active_financial_year, opening_balance_minor, updated_at")
+      .eq("id", 1)
+      .single(),
+    sb
+      .from("members")
+      .select("id, full_name, phone, joined_at, is_active")
+      .order("full_name", { ascending: true }),
+    sb
+      .from("contributions")
+      .select(CONTRIBUTION_SELECT)
+      .eq("financial_year", year)
+      .order("payment_date", { ascending: true })
+      .limit(10000),
+    sb
+      .from("expenses")
+      .select(EXPENSE_SELECT)
+      .eq("financial_year", year)
+      .order("expense_date", { ascending: true })
+      .limit(10000),
+  ]);
+
+  if (settingsRes.error) throw toAppError(settingsRes.error);
+  if (membersRes.error) throw toAppError(membersRes.error);
+  if (contributionsRes.error) throw toAppError(contributionsRes.error);
+  if (expensesRes.error) throw toAppError(expensesRes.error);
+
+  return {
+    settings: settingsRes.data as FundSettings,
+    members: (membersRes.data ?? []) as MemberBasic[],
+    contributions: (contributionsRes.data ?? []) as unknown as ContributionRecord[],
+    expenses: (expensesRes.data ?? []) as unknown as ExpenseRecord[],
+  };
+}

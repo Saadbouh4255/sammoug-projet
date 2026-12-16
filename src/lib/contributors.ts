@@ -24,15 +24,20 @@ export function summarizeMonthContributors(
   const byMember = new Map<string, ContributorRow>();
 
   for (const record of records) {
-    const existing = byMember.get(record.member_id);
+    // Deleted members keep their records with member_id = null; group them
+    // so the monthly total stays consistent and is labelled as historical.
+    const key = record.member_id ?? "__historical__";
+    const existing = byMember.get(key);
     if (existing) {
       existing.amountMinor += record.amount_minor;
       existing.paymentCount += 1;
       continue;
     }
-    byMember.set(record.member_id, {
+    byMember.set(key, {
       memberId: record.member_id,
-      fullName: record.member?.full_name?.trim() || "مشتركة",
+      fullName: record.member_id
+        ? record.member?.full_name?.trim() || "مشتركة"
+        : "مساهمات سابقة لأعضاء محذوفين",
       amountMinor: record.amount_minor,
       paymentCount: 1,
     });

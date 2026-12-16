@@ -20,6 +20,7 @@ await build({
     "src/lib/ids.ts",
     "src/lib/contributors.ts",
     "src/lib/search.ts",
+    "src/lib/annualReport.ts",
   ],
   outdir,
   bundle: true,
@@ -36,6 +37,9 @@ const contributors = await import(
   pathToFileURL(path.join(outdir, "contributors.js")).href
 );
 const search = await import(pathToFileURL(path.join(outdir, "search.js")).href);
+const annualReport = await import(
+  pathToFileURL(path.join(outdir, "annualReport.js")).href
+);
 
 let passed = 0;
 function check(name, fn) {
@@ -206,6 +210,79 @@ check("an alphabetic query never matches everyone via an empty phone substring",
 });
 check("empty query matches everyone", () => {
   assert.equal(search.matchesMemberSearch("  ", "فاطمة بنت أحمد", null), true);
+});
+
+console.log("annual financial report helpers");
+const annualMembers = [
+  { id: "a1", full_name: "فاطمة بنت أحمد", phone: null, joined_at: "2026-01-01", is_active: true },
+  { id: "a2", full_name: "مريم بنت سالم", phone: null, joined_at: "2026-01-01", is_active: true },
+  { id: "a3", full_name: "سلمى بنت عمر", phone: null, joined_at: "2026-01-01", is_active: true },
+  { id: "a4", full_name: "زينب مؤرشفة", phone: null, joined_at: "2025-01-01", is_active: false },
+];
+const annualContributions = [
+  { id: "c1", member_id: "a1", amount_minor: 200000, contribution_month: 1, financial_year: 2026, payment_date: "2026-01-10", notes: null, created_by: "o", created_at: "", member: null, creator: null },
+  { id: "c2", member_id: "a1", amount_minor: 100000, contribution_month: 3, financial_year: 2026, payment_date: "2026-03-10", notes: null, created_by: "o", created_at: "", member: null, creator: null },
+  { id: "c3", member_id: "a2", amount_minor: 50000, contribution_month: 2, financial_year: 2026, payment_date: "2026-02-10", notes: null, created_by: "o", created_at: "", member: null, creator: null },
+  { id: "c4", member_id: "a4", amount_minor: 70000, contribution_month: 1, financial_year: 2026, payment_date: "2026-01-20", notes: null, created_by: "o", created_at: "", member: null, creator: null },
+  { id: "c5", member_id: null, amount_minor: 30000, contribution_month: 1, financial_year: 2026, payment_date: "2026-01-05", notes: null, created_by: "o", created_at: "", member: null, creator: null },
+];
+const annualExpenses = [
+  { id: "e2", title: "إيجار", amount_minor: 500000, expense_date: "2026-02-01", financial_year: 2026, notes: null, created_by: "o", created_at: "", creator: null },
+  { id: "e1", title: "مواد غذائية", amount_minor: 250000, expense_date: "2026-01-15", financial_year: 2026, notes: "سوق", created_by: "o", created_at: "", creator: null },
+];
+const annual = annualReport.buildAnnualFinancialSummary({
+  members: annualMembers,
+  contributions: annualContributions,
+  expenses: annualExpenses,
+  openingBalanceMinor: 100000,
+});
+
+check("annual member rows group multiple payments and include zero rows", () => {
+  const fatma = annual.memberRows.find((r) => r.memberId === "a1");
+  assert.equal(fatma.amountMinor, 300000);
+  assert.equal(fatma.paymentCount, 2);
+  const salma = annual.memberRows.find((r) => r.memberId === "a3");
+  assert.equal(salma.amountMinor, 0);
+});
+check("inactive member with contributions is listed, historical deleted-member row is separate and last", () => {
+  const archived = annual.memberRows.find((r) => r.memberId === "a4");
+  assert.equal(archived.amountMinor, 70000);
+  const last = annual.memberRows[annual.memberRows.length - 1];
+  assert.equal(last.isHistorical, true);
+  assert.equal(last.memberId, null);
+  assert.equal(last.amountMinor, 30000);
+  assert.equal(annual.historicalMinor, 30000);
+});
+check("listed rows sum exactly to the annual contribution total (no double counting)", () => {
+  assert.equal(annual.totalContributionsMinor, 450000);
+  assert.equal(
+    annual.memberRows.reduce((s, r) => s + r.amountMinor, 0),
+    annual.totalContributionsMinor,
+  );
+});
+check("balance = opening + contributions - expenses, expenses never deducted from contributions", () => {
+  assert.equal(annual.totalExpensesMinor, 750000);
+  assert.equal(annual.availableBalanceMinor, 100000 + 450000 - 750000);
+});
+check("member and contributor counts are accurate", () => {
+  assert.equal(annual.activeMembersCount, 3);
+  assert.equal(annual.contributorsCount, 3);
+  assert.equal(annual.activeContributorsCount, 2);
+  assert.equal(annual.nonContributorsCount, 1);
+});
+check("expense rows are date-sorted with title and notes", () => {
+  assert.equal(annual.expenseRows[0].id, "e1");
+  assert.equal(annual.expenseRows[0].description, "مواد غذائية — سوق");
+  assert.equal(annual.expenseRows[1].description, "إيجار");
+});
+check("monthly summary labels deleted-member history and keeps the total consistent", () => {
+  const monthly = contributors.summarizeMonthContributors([
+    { member_id: null, amount_minor: 40000, member: null },
+    { member_id: "a1", amount_minor: 60000, member: { full_name: "فاطمة بنت أحمد" } },
+  ]);
+  assert.equal(monthly.totalMinor, 100000);
+  assert.equal(monthly.rows.length, 2);
+  assert.equal(monthly.rows[monthly.rows.length - 1].fullName, "مساهمات سابقة لأعضاء محذوفين");
 });
 
 console.log(`\n${passed} logic checks passed.`);
