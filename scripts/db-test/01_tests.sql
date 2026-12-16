@@ -498,3 +498,149 @@ begin
   raise notice 'PASS: contribution edited in place both ways, audit-logged, totals updated';
 end $$;
 reset role;
+
+\echo '--- duplicate member name/phone prevention ---'
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare
+  v_member uuid;
+begin
+  select id into v_member from public.members where full_name like 'فاطمة%' limit 1;
+
+  -- Same name with different whitespace.
+  begin
+    insert into public.members (full_name, phone, joined_at)
+    values ('فاطمة  بنت   عبد الله', '22999991', current_date);
+    raise exception 'FAIL: whitespace-duplicate name accepted';
+  exception when unique_violation then null;
+  end;
+
+  -- Same name with Arabic letter variants (ه/ة and ا/أ).
+  begin
+    insert into public.members (full_name, phone, joined_at)
+    values ('فاطمه بنت عبد الله', '22999992', current_date);
+    raise exception 'FAIL: Arabic-variant duplicate name accepted';
+  exception when unique_violation then null;
+  end;
+
+  -- Same phone digits as an existing member.
+  begin
+    insert into public.members (full_name, phone, joined_at)
+    values ('شخص جديد كليا', (select phone from public.members where id = v_member), current_date);
+    raise exception 'FAIL: duplicate phone accepted';
+  exception when unique_violation then null;
+  end;
+
+  -- Editing a member keeping their own name/phone is allowed.
+  update public.members
+  set full_name = 'فاطمة بنت عبد الله',
+      phone = (select phone from public.members where id = v_member)
+  where id = v_member;
+
+  raise notice 'PASS: duplicate normalized names/phones rejected, self-edit allowed';
+end $$;
+reset role;
+
+\echo '--- advance contributions and annual closing ---'
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare
+  v_member uuid;
+  v_adv uuid;
+  v_year smallint := (select active_financial_year from public.fund_settings where id = 1);
+  v_next smallint := v_year + 1;
+  v_contrib_year bigint;
+  v_advance bigint;
+  v_available bigint;
+  v_opening bigint := (select opening_balance_minor from public.fund_settings where id = 1);
+  v_closed_contrib bigint;
+  v_expected_carry bigint;
+  v_cash_before bigint;
+  v_dash jsonb;
+begin
+  select id into v_member from public.members where full_name like 'فاطمة%' limit 1;
+
+  -- Advance payment for January of next year, paid on the current date.
+  v_adv := public.create_contribution(
+    v_member, 100000::bigint, 1::smallint, current_date, 'advance january',
+    'aaaaaaaa-0000-0000-0000-0000000000aa', v_next);
+  if (select financial_year from public.contributions where id = v_adv) <> v_next
+     or (select contribution_month from public.contributions where id = v_adv) <> 1 then
+    raise exception 'FAIL: advance contribution not allocated to next year';
+  end if;
+
+  -- Current-year totals exclude the advance; cash balance includes it.
+  v_dash := public.dashboard_data(v_year, extract(month from current_date)::smallint);
+  select coalesce(sum(amount_minor), 0) into v_contrib_year
+  from public.contributions where financial_year = v_year;
+  if (v_dash ->> 'total_contributions_minor')::bigint <> v_contrib_year then
+    raise exception 'FAIL: current-year total inflated by advance payment';
+  end if;
+  if (v_dash ->> 'advance_contributions_minor')::bigint <> 100000 then
+    raise exception 'FAIL: advance amount not reported separately';
+  end if;
+  v_cash_before := (v_dash ->> 'available_balance_minor')::bigint;
+
+  -- Next-year view sees the advance as its own January contribution.
+  v_dash := public.dashboard_data(v_next, 1::smallint);
+  if (v_dash ->> 'total_contributions_minor')::bigint <> 100000
+     or (v_dash ->> 'available_balance_minor')::bigint <> v_cash_before then
+    raise exception 'FAIL: next-year view totals/cash inconsistent';
+  end if;
+
+  -- Editing an advance contribution works; moving its allocated year is rejected.
+  perform public.update_contribution(v_adv, 150000::bigint, 1::smallint, current_date, 'advance corrected', v_next);
+  if (select amount_minor from public.contributions where id = v_adv) <> 150000 then
+    raise exception 'FAIL: advance contribution edit not applied';
+  end if;
+  begin
+    perform public.update_contribution(v_adv, 150000::bigint, 1::smallint, current_date, 'move year', v_year);
+    raise exception 'FAIL: allocated year change accepted';
+  exception when others then
+    if sqlerrm <> 'invalid_financial_year' then raise; end if;
+  end;
+
+  -- Invalid target years are rejected (beyond next year).
+  begin
+    perform public.create_contribution(
+      v_member, 1000::bigint, 1::smallint, current_date, 'too far',
+      'aaaaaaaa-0000-0000-0000-0000000000ab', (v_next + 1)::smallint);
+    raise exception 'FAIL: contribution beyond next year accepted';
+  exception when others then
+    if sqlerrm <> 'invalid_financial_year' then raise; end if;
+  end;
+
+  select coalesce(sum(amount_minor), 0) into v_advance
+  from public.contributions where financial_year = v_next;
+  select coalesce(sum(amount_minor), 0) into v_closed_contrib
+  from public.contributions where financial_year = v_year;
+  v_expected_carry := v_opening + v_closed_contrib
+    - (select coalesce(sum(amount_minor), 0) from public.expenses where financial_year = v_year);
+  v_cash_before := v_expected_carry + v_advance;
+
+  -- Close the year as owner: advance rows must survive and join the new year.
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+  perform public.close_financial_year(true);
+
+  if (select active_financial_year from public.fund_settings where id = 1) <> v_next then
+    raise exception 'FAIL: financial year did not advance';
+  end if;
+  if (select opening_balance_minor from public.fund_settings where id = 1) <> v_expected_carry then
+    raise exception 'FAIL: carried balance double-counts advance payments';
+  end if;
+  if (select count(*) from public.contributions where id = v_adv) <> 1
+     or (select financial_year from public.contributions where id = v_adv) <> v_next then
+    raise exception 'FAIL: advance contribution did not survive annual closing';
+  end if;
+
+  v_dash := public.dashboard_data(v_next, 1::smallint);
+  if (v_dash ->> 'total_contributions_minor')::bigint <> v_advance
+     or (v_dash ->> 'available_balance_minor')::bigint <> v_cash_before then
+    raise exception 'FAIL: post-close totals double-count or lose advance cash';
+  end if;
+
+  raise notice 'PASS: advance contributions tracked separately, survive closing, never double-counted';
+end $$;
+reset role;

@@ -42,9 +42,12 @@ export function MembersPage() {
   const [deleteTarget, setDeleteTarget] = useState<MemberOverview | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  const [viewNextYear, setViewNextYear] = useState(false);
+  const viewYear = year + (viewNextYear ? 1 : 0);
+
   const query = useQuery(
-    () => getMembersOverview(year, selectedMonth),
-    `members:${year}:${selectedMonth}`,
+    () => getMembersOverview(viewYear, selectedMonth),
+    `members:${viewYear}:${selectedMonth}`,
   );
 
   const members = query.data ?? [];
@@ -122,7 +125,17 @@ export function MembersPage() {
         }
       />
 
-      <MonthSelector year={year} month={selectedMonth} onChange={setSelectedMonth} />
+      <Segmented
+        label="اختيار سنة العرض"
+        value={viewNextYear ? "next" : "current"}
+        onChange={(value) => setViewNextYear(value === "next")}
+        options={[
+          { value: "current", label: `${year} الحالية` },
+          { value: "next", label: `${year + 1} مقدمًا` },
+        ]}
+      />
+
+      <MonthSelector year={viewYear} month={selectedMonth} onChange={setSelectedMonth} />
 
       <SearchInput
         value={search}
@@ -248,7 +261,7 @@ export function MembersPage() {
       <MemberDetailsSheet
         open={Boolean(details)}
         member={details}
-        year={year}
+        year={viewYear}
         month={selectedMonth}
         onClose={() => setDetails(null)}
         onEdit={(member) => {

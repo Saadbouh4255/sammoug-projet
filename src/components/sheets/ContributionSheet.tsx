@@ -47,6 +47,7 @@ export function ContributionSheet({
   const [memberId, setMemberId] = useState("");
   const [amount, setAmount] = useState("");
   const [targetMonth, setTargetMonth] = useState(month);
+  const [targetYear, setTargetYear] = useState(year);
   const [paymentDate, setPaymentDate] = useState(defaultPaymentDate(year));
   const [notes, setNotes] = useState("");
   const [requestId, setRequestId] = useState(newRequestId());
@@ -66,6 +67,7 @@ export function ContributionSheet({
       setMemberId(record.member_id);
       setAmount(minorToInput(record.amount_minor));
       setTargetMonth(record.contribution_month);
+      setTargetYear(record.financial_year);
       setPaymentDate(record.payment_date);
       setNotes(record.notes ?? "");
       return;
@@ -73,6 +75,7 @@ export function ContributionSheet({
     setMemberId(presetMember?.id ?? "");
     setAmount("");
     setTargetMonth(month);
+    setTargetYear(year);
     setPaymentDate(defaultPaymentDate(year));
     setNotes("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,6 +129,7 @@ export function ContributionSheet({
           id: record.id,
           amount_minor: amountMinor,
           month: targetMonth,
+          financial_year: record.financial_year,
           payment_date: paymentDate,
           notes: notes.trim() || null,
         });
@@ -135,6 +139,7 @@ export function ContributionSheet({
           member_id: memberId,
           amount_minor: amountMinor,
           month: targetMonth,
+          financial_year: targetYear,
           payment_date: paymentDate,
           notes: notes.trim() || null,
           client_request_id: requestId,
@@ -198,7 +203,7 @@ export function ContributionSheet({
             </button>
           </Field>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <Field label="المبلغ (أوقية)" required htmlFor={`${baseId}-amount`} hint="MRU">
               <Input
                 id={`${baseId}-amount`}
@@ -222,6 +227,27 @@ export function ContributionSheet({
                     {name}
                   </option>
                 ))}
+              </Select>
+            </Field>
+            <Field
+              label="السنة المالية"
+              required
+              htmlFor={`${baseId}-year`}
+              hint={editing ? "سنة التخصيص لا تتغير بعد التسجيل" : "دفعة مقدمة للسنة القادمة عند اختيارها"}
+            >
+              <Select
+                id={`${baseId}-year`}
+                value={targetYear}
+                disabled={editing}
+                onChange={(event) => setTargetYear(Number(event.target.value))}
+              >
+                {Array.from(new Set([year, year + 1, targetYear]))
+                  .sort((a, b) => a - b)
+                  .map((y) => (
+                    <option key={y} value={y}>
+                      {y === year ? `${y} (الحالية)` : y === year + 1 ? `${y} (دفعة مقدمة)` : y}
+                    </option>
+                  ))}
               </Select>
             </Field>
           </div>

@@ -51,6 +51,7 @@ export interface DashboardData {
   month: number;
   opening_balance_minor: number;
   total_contributions_minor: number;
+  advance_contributions_minor?: number;
   total_expenses_minor: number;
   available_balance_minor: number;
   active_members_count: number;
@@ -121,6 +122,8 @@ export interface CloseYearResult {
   total_contributions_minor: number;
   total_expenses_minor: number;
   closing_balance_minor: number;
+  advance_contributions_minor?: number;
+  cash_balance_minor?: number;
   carried_balance_minor: number;
   opening_balance_minor: number;
 }

@@ -112,6 +112,12 @@ export function DashboardPage() {
                   </p>
                 </div>
               </div>
+              {(data.advance_contributions_minor ?? 0) > 0 ? (
+                <p className="amount mt-2 text-[10.5px] font-semibold text-white/60">
+                  منها مقدمًا للسنة القادمة {year + 1}: +
+                  {formatMoney(data.advance_contributions_minor ?? 0, { currency: false })}
+                </p>
+              ) : null}
             </div>
           </section>
 

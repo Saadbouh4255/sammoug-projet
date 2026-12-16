@@ -71,6 +71,8 @@ const DB_HINTS: Array<[RegExp, string]> = [
   [/not_allowed/i, CODE_MESSAGES.not_allowed],
   [/permission denied/i, CODE_MESSAGES.not_allowed],
   [/row-level security/i, CODE_MESSAGES.not_allowed],
+  [/members_phone_norm_uidx/i, "رقم الهاتف هذا مسجل مسبقًا"],
+  [/members_name_norm_uidx/i, "هذا الاسم مسجل مسبقًا"],
   [/profiles_phone_key|members.*duplicate|duplicate key/i, "هذه البيانات مسجلة بالفعل."],
   [/JWT expired|invalid JWT|PGRST301/i, "انتهت الجلسة. يرجى تسجيل الدخول من جديد."],
 ];

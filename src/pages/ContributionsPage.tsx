@@ -52,18 +52,20 @@ export function ContributionsPage() {
     "download" | "share" | "annual-download" | "annual-share" | null
   >(null);
   const [canSharePdf] = useState(() => supportsPdfShare());
+  const [viewNextYear, setViewNextYear] = useState(false);
+  const viewYear = year + (viewNextYear ? 1 : 0);
 
   const listQuery = useQuery(
-    () => listContributions(year, selectedMonth),
-    `contributions:${year}:${selectedMonth}`,
+    () => listContributions(viewYear, selectedMonth),
+    `contributions:${viewYear}:${selectedMonth}`,
   );
   const dashboardQuery = useQuery(
-    () => getDashboard(year, selectedMonth),
-    `dashboard:${year}:${selectedMonth}`,
+    () => getDashboard(viewYear, selectedMonth),
+    `dashboard:${viewYear}:${selectedMonth}`,
   );
   const membersQuery = useQuery(
-    () => getMembersOverview(year, selectedMonth),
-    `members:${year}:${selectedMonth}`,
+    () => getMembersOverview(viewYear, selectedMonth),
+    `members:${viewYear}:${selectedMonth}`,
   );
 
   const records = listQuery.data ?? [];
@@ -161,7 +163,7 @@ export function ContributionsPage() {
     try {
       const file = await buildContributorsPdf({
         settings,
-        year,
+        year: viewYear,
         month: selectedMonth,
         records,
       });
@@ -171,7 +173,7 @@ export function ContributionsPage() {
           const shared = await shareContributorsPdf(
             file.blob,
             file.filename,
-            `كشف مساهمات ${monthName(selectedMonth)} ${year}`,
+            `كشف مساهمات ${monthName(selectedMonth)} ${viewYear}`,
           );
           if (shared) {
             toast.success("تم فتح خيارات مشاركة كشف PDF.");
@@ -199,6 +201,7 @@ export function ContributionsPage() {
       const summary = buildAnnualFinancialSummary({
         members: data.members,
         contributions: data.contributions,
+        advanceContributions: data.advanceContributions,
         expenses: data.expenses,
         openingBalanceMinor: data.settings.opening_balance_minor,
       });
@@ -239,7 +242,7 @@ export function ContributionsPage() {
     <div className="space-y-4">
       <PageHeader
         title="المساهمات"
-        subtitle={`متابعة مساهمات ${monthName(selectedMonth)} ${year}.`}
+        subtitle={`متابعة مساهمات ${monthName(selectedMonth)} ${viewYear}.`}
         action={
           <Button size="sm" onClick={() => openAdd()} className="rounded-full">
             <Plus size={16} aria-hidden />
@@ -248,7 +251,17 @@ export function ContributionsPage() {
         }
       />
 
-      <MonthSelector year={year} month={selectedMonth} onChange={setSelectedMonth} />
+      <Segmented
+        label="اختيار سنة المساهمات"
+        value={viewNextYear ? "next" : "current"}
+        onChange={(value) => setViewNextYear(value === "next")}
+        options={[
+          { value: "current", label: `${year} الحالية` },
+          { value: "next", label: `${year + 1} مقدمًا` },
+        ]}
+      />
+
+      <MonthSelector year={viewYear} month={selectedMonth} onChange={setSelectedMonth} />
 
       <section className="card-surface rounded-3xl p-4">
         <div className="flex items-start justify-between gap-3">
@@ -293,8 +306,8 @@ export function ContributionsPage() {
             </h2>
             <p className="mt-0.5 text-[11px] leading-5 text-muted">
               {records.length > 0
-                ? `${contributorsCount} مشتركة • ${formatMoney(monthTotal)} • ${monthName(selectedMonth)} ${year}`
-                : `لا توجد مساهمات مسجلة في ${monthName(selectedMonth)} ${year} لتصديرها.`}
+                ? `${contributorsCount} مشتركة • ${formatMoney(monthTotal)} • ${monthName(selectedMonth)} ${viewYear}`
+                : `لا توجد مساهمات مسجلة في ${monthName(selectedMonth)} ${viewYear} لتصديرها.`}
             </p>
           </div>
         </div>

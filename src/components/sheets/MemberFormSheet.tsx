@@ -8,6 +8,7 @@ import { createMember, updateMember } from "@/services/api";
 import { errorMessage } from "@/lib/errors";
 import { isPhoneValid, normalizePhone } from "@/lib/phone";
 import { todayISO } from "@/lib/format";
+import { normalizeSearchText } from "@/lib/search";
 import type { MemberOverview } from "@/types";
 
 interface MemberFormSheetProps {
@@ -53,14 +54,28 @@ export function MemberFormSheet({ open, onClose, onSaved, member, existingMember
       return;
     }
     const cleanPhone = normalizePhone(phone);
-    // Check for duplicate phone numbers (excluding current member if editing)
+    // Duplicate checks (excluding the member being edited): normalized
+    // phone numbers and normalized names must be unique. The database
+    // unique indexes enforce the same rules for simultaneous requests.
     const membersList = existingMembers ?? [];
     const memberToExclude = member?.id;
-    const phoneExists = membersList.some(
-      (m: MemberOverview) => m.id !== memberToExclude && (m.phone ?? "").replace(/[^\d]/g, "") === cleanPhone
+    if (cleanPhone) {
+      const phoneExists = membersList.some(
+        (m: MemberOverview) =>
+          m.id !== memberToExclude && normalizePhone(m.phone ?? "") === cleanPhone,
+      );
+      if (phoneExists) {
+        setError("رقم الهاتف هذا مسجل مسبقًا");
+        return;
+      }
+    }
+    const normalizedName = normalizeSearchText(name);
+    const nameExists = membersList.some(
+      (m: MemberOverview) =>
+        m.id !== memberToExclude && normalizeSearchText(m.full_name) === normalizedName,
     );
-    if (phoneExists) {
-      setError("رقم الهاتف مسجلalready.");
+    if (nameExists) {
+      setError("هذا الاسم مسجل مسبقًا");
       return;
     }
     if (phone.trim() && !isPhoneValid(cleanPhone)) {

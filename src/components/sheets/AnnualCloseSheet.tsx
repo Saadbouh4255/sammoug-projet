@@ -61,7 +61,10 @@ export function AnnualCloseSheet({
     setResult(null);
   }, [open]);
 
-  const closingBalance = dashboard.available_balance_minor;
+  const advanceMinor = dashboard.advance_contributions_minor ?? 0;
+  // Carry basis excludes next-year advance payments (they stay recorded for
+  // the new year; including them here would count them twice).
+  const closingBalance = dashboard.available_balance_minor - advanceMinor;
   const closedYear = settings.active_financial_year;
   const newYear = closedYear + 1;
   const noteRequired = !carry && closingBalance !== 0;
@@ -172,6 +175,12 @@ export function AnnualCloseSheet({
               <span>المساهمات: {formatMoney(dashboard.total_contributions_minor)}</span>
               <span>المصروفات: {formatMoney(dashboard.total_expenses_minor)}</span>
             </div>
+            {advanceMinor > 0 ? (
+              <p className="amount mt-2 text-[11px] font-semibold text-white/60">
+                منها مقدمًا للسنة القادمة {closedYear + 1}: {formatMoney(advanceMinor)} — تبقى مسجلة
+                وتُحتسب في السنة الجديدة ولا تُرحَّل كرصيد افتتاحي.
+              </p>
+            ) : null}
           </div>
 
           <div className="rounded-2xl border border-warning/25 bg-[#fbf3e6] px-4 py-3">
@@ -179,6 +188,9 @@ export function AnnualCloseSheet({
               <TriangleAlert size={17} className="mt-0.5 shrink-0" aria-hidden />
               سيتم حذف مساهمات ومصروفات السنة {closedYear} بعد إنشاء النسخة الاحتياطية. تبقى
               المشتركات والمسؤولات وإعدادات الصندوق كما هي.
+              {advanceMinor > 0
+                ? ` وتبقى المساهمات المقدمة للسنة ${closedYear + 1} مسجلة كما هي.`
+                : ""}
             </p>
           </div>
 
@@ -363,6 +375,14 @@ export function AnnualCloseSheet({
                 {formatMoney(result.carried_balance_minor)}
               </span>
             </p>
+            {(result.advance_contributions_minor ?? 0) > 0 ? (
+              <p className="flex justify-between gap-2">
+                <span className="text-muted">مساهمات مقدمة للسنة {result.new_year} (محفوظة)</span>
+                <span className="amount font-bold text-ink">
+                  {formatMoney(result.advance_contributions_minor ?? 0)}
+                </span>
+              </p>
+            ) : null}
           </div>
           <p className="text-[11px] leading-5 text-muted">
             احتفظي بملف النسخة الاحتياطية في مكان آمن. تم الاحتفاظ بسجل واحد لعملية الإغلاق.

@@ -22,6 +22,8 @@ export interface AnnualExpenseRow {
 export interface AnnualFinancialSummary {
   openingBalanceMinor: number;
   totalContributionsMinor: number;
+  /** Contributions allocated to the following year, already received as cash. */
+  advanceContributionsMinor: number;
   totalExpensesMinor: number;
   availableBalanceMinor: number;
   activeMembersCount: number;
@@ -43,6 +45,8 @@ export interface AnnualFinancialSummary {
 export function buildAnnualFinancialSummary(input: {
   members: MemberBasic[];
   contributions: ContributionRecord[];
+  /** Optional contributions allocated to the next financial year. */
+  advanceContributions?: ContributionRecord[];
   expenses: ExpenseRecord[];
   openingBalanceMinor: number;
 }): AnnualFinancialSummary {
@@ -128,12 +132,23 @@ export function buildAnnualFinancialSummary(input: {
 
   const activeMembersCount = input.members.filter((m) => m.is_active).length;
 
+  const advanceContributionsMinor = (input.advanceContributions ?? []).reduce(
+    (sum, record) => sum + record.amount_minor,
+    0,
+  );
+
   return {
     openingBalanceMinor: input.openingBalanceMinor,
     totalContributionsMinor,
+    advanceContributionsMinor,
     totalExpensesMinor,
+    // Actual cash: opening + this year's contributions + advance payments
+    // received for next year - this year's expenses.
     availableBalanceMinor:
-      input.openingBalanceMinor + totalContributionsMinor - totalExpensesMinor,
+      input.openingBalanceMinor +
+      totalContributionsMinor +
+      advanceContributionsMinor -
+      totalExpensesMinor,
     activeMembersCount,
     contributorsCount: contributorIds.size,
     activeContributorsCount: activeContributorIds.size,

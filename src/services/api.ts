@@ -153,12 +153,25 @@ export interface ContributionInput {
   member_id: string;
   amount_minor: number;
   month: number;
+  /** Allocated financial year: active year or the following (advance) year. */
+  financial_year?: number;
   payment_date: string;
   notes: string | null;
   client_request_id: string;
 }
 
 export async function createContribution(input: ContributionInput): Promise<string> {
+  if (input.financial_year != null) {
+    return rpc<string>("create_contribution", {
+      p_member_id: input.member_id,
+      p_amount_minor: input.amount_minor,
+      p_month: input.month,
+      p_payment_date: input.payment_date,
+      p_notes: input.notes,
+      p_client_request_id: input.client_request_id,
+      p_financial_year: input.financial_year,
+    });
+  }
   return rpc<string>("create_contribution", {
     p_member_id: input.member_id,
     p_amount_minor: input.amount_minor,
@@ -173,6 +186,7 @@ export async function updateContribution(input: {
   id: string;
   amount_minor: number;
   month: number;
+  financial_year?: number;
   payment_date: string;
   notes: string | null;
 }): Promise<void> {
@@ -182,6 +196,7 @@ export async function updateContribution(input: {
     p_month: input.month,
     p_payment_date: input.payment_date,
     p_notes: input.notes,
+    p_financial_year: input.financial_year ?? null,
   });
 }
 
@@ -357,12 +372,14 @@ export interface AnnualFinancialData {
   settings: FundSettings;
   members: MemberBasic[];
   contributions: ContributionRecord[];
+  /** Contributions allocated to year + 1, already received as cash. */
+  advanceContributions: ContributionRecord[];
   expenses: ExpenseRecord[];
 }
 
 export async function getAnnualFinancialData(year: number): Promise<AnnualFinancialData> {
   const sb = client();
-  const [settingsRes, membersRes, contributionsRes, expensesRes] = await Promise.all([
+  const [settingsRes, membersRes, contributionsRes, advanceRes, expensesRes] = await Promise.all([
     sb
       .from("fund_settings")
       .select("id, community_name, currency, active_financial_year, opening_balance_minor, updated_at")
@@ -379,6 +396,12 @@ export async function getAnnualFinancialData(year: number): Promise<AnnualFinanc
       .order("payment_date", { ascending: true })
       .limit(10000),
     sb
+      .from("contributions")
+      .select(CONTRIBUTION_SELECT)
+      .eq("financial_year", year + 1)
+      .order("payment_date", { ascending: true })
+      .limit(10000),
+    sb
       .from("expenses")
       .select(EXPENSE_SELECT)
       .eq("financial_year", year)
@@ -389,12 +412,14 @@ export async function getAnnualFinancialData(year: number): Promise<AnnualFinanc
   if (settingsRes.error) throw toAppError(settingsRes.error);
   if (membersRes.error) throw toAppError(membersRes.error);
   if (contributionsRes.error) throw toAppError(contributionsRes.error);
+  if (advanceRes.error) throw toAppError(advanceRes.error);
   if (expensesRes.error) throw toAppError(expensesRes.error);
 
   return {
     settings: settingsRes.data as FundSettings,
     members: (membersRes.data ?? []) as MemberBasic[],
     contributions: (contributionsRes.data ?? []) as unknown as ContributionRecord[],
+    advanceContributions: (advanceRes.data ?? []) as unknown as ContributionRecord[],
     expenses: (expensesRes.data ?? []) as unknown as ExpenseRecord[],
   };
 }

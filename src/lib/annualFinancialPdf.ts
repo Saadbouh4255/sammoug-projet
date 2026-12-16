@@ -202,7 +202,7 @@ export async function buildAnnualFinancialPdf(
   doc.setFont(LATIN_FONT, "bold");
   doc.setFontSize(10);
   setText(doc, COLORS.white);
-  doc.text("Caisse Sammouga", MARGIN, 13, { align: "left" });
+  doc.text(`Caisse Sammouga • ${currency}`, MARGIN, 13, { align: "left" });
 
   doc.setFont(FONT_FAMILY, "normal");
   doc.setFontSize(8);
@@ -245,13 +245,13 @@ export async function buildAnnualFinancialPdf(
     valueFont?: "arabic" | "latin";
   }> = [
     { label: "الرصيد الافتتاحي", value: fmtMru(summary.openingBalanceMinor), accent: COLORS.muted, valueFont: "latin" },
-    { label: "إجمالي المساهمات خلال السنة", value: fmtMru(summary.totalContributionsMinor), accent: COLORS.success, valueFont: "latin" },
-    { label: "إجمالي المصاريف خلال السنة", value: fmtMru(summary.totalExpensesMinor), accent: COLORS.danger, valueFont: "latin" },
+    { label: "إجمالي المساهمات", value: fmtMru(summary.totalContributionsMinor), accent: COLORS.success, valueFont: "latin" },
+    { label: "إجمالي المصاريف", value: fmtMru(summary.totalExpensesMinor), accent: COLORS.danger, valueFont: "latin" },
     { label: "الرصيد المتبقي المتاح", value: fmtMru(summary.availableBalanceMinor), accent: COLORS.forestDeep, valueFont: "latin" },
     { label: "عدد المشتركين النشطين", value: String(summary.activeMembersCount), accent: COLORS.forest },
-    { label: "عدد المساهمين خلال السنة", value: String(summary.contributorsCount), accent: COLORS.success },
-    { label: "عدد غير المساهمين خلال السنة", value: String(summary.nonContributorsCount), accent: COLORS.goldInk },
-    { label: "العملة", value: currency, accent: COLORS.muted, valueFont: "latin" },
+    { label: "عدد المساهمين", value: String(summary.contributorsCount), accent: COLORS.success },
+    { label: "عدد غير المساهمين", value: String(summary.nonContributorsCount), accent: COLORS.goldInk },
+    { label: `مساهمات مقدمة للسنة القادمة ${year + 1}`, value: fmtMru(summary.advanceContributionsMinor), accent: COLORS.muted, valueFont: "latin" },
   ];
   cards.forEach((card, index) => {
     const row = Math.floor(index / 2);
@@ -362,7 +362,7 @@ export async function buildAnnualFinancialPdf(
   doc.setFontSize(12);
   setText(doc, COLORS.ink);
   doc.text(
-    `المصاريف خلال السنة المالية ${year}`,
+    `مصاريف السنة المالية ${year}`,
     PAGE_WIDTH - MARGIN,
     cursorY + 11,
     { align: "right" },
@@ -374,7 +374,7 @@ export async function buildAnnualFinancialPdf(
     doc.setFontSize(9.5);
     setText(doc, COLORS.muted);
     doc.text(
-      "لا توجد مصاريف مسجلة خلال هذه السنة.",
+      "لا توجد مصاريف مسجلة.",
       PAGE_WIDTH - MARGIN,
       cursorY + 6,
       { align: "right" },
